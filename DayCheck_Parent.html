@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.034
+     DayCheck_Parent · v1.03.035
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -501,12 +501,29 @@
                  list," which was never true for today (today was
                  never in that list to begin with); now says "the day
                  will move to history" when closing today specifically.
+     1.03.035 — lightweight PWA support: linked manifest-parent.json
+                 (name, gold theme color matching this app's accent,
+                 standalone display, 192/512 icons) plus
+                 apple-mobile-web-app-* meta tags for iOS, which
+                 doesn't read the web manifest the same way Android
+                 does. No service worker — deliberately no offline
+                 caching, since a naive cache would fight this file's
+                 own frequent version bumps (stale cached HTML being
+                 served after an update ships). This only gets Abba a
+                 home-screen icon that launches standalone, no browser
+                 chrome — nothing else changes about how the app runs.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>DayCheck · הורים</title>
+<link rel="manifest" href="manifest-parent.json">
+<meta name="theme-color" content="#c48c2a">
+<link rel="apple-touch-icon" href="icons/icon-parent-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DayCheck הורים">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -714,7 +731,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.034</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.035</div>
 
 <script>
 /* ============================================================

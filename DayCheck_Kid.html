@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.034
+     DayCheck_Kid · v1.03.035
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -754,12 +754,38 @@
                  approve on the Today view (previously the close
                  action only rendered for past days, requiring a
                  next-day review) — this file has no parent-review UI.
+     1.03.035 — lightweight PWA support: linked manifest-kid.json
+                 (name "DailyChecklist", teal theme color matching
+                 this app's accent, standalone display, 192/512 icons)
+                 plus apple-mobile-web-app-* meta tags for iOS, which
+                 doesn't read the web manifest the same way Android
+                 does. No service worker — deliberately no offline
+                 caching, since a naive cache would fight this file's
+                 own frequent version bumps (stale cached HTML being
+                 served after an update ships). Note: the manifest's
+                 start_url points at DayCheck_Kid.html with no ?name=
+                 param, kept that way on purpose — baking Yuvi's name
+                 into a public repo file would undo the scrubbing from
+                 1.03.031. Practical effect: installing via a proper
+                 "Install app" flow (mainly Android) opens to the
+                 generic placeholder name; iOS's "Add to Home Screen"
+                 works differently and typically preserves whatever
+                 URL (including ?name=) was open at the time, so this
+                 mainly matters on Android. This only gets a home-
+                 screen icon that launches standalone, no browser
+                 chrome — nothing else changes about how the app runs.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>DailyChecklist</title>
+<link rel="manifest" href="manifest-kid.json">
+<meta name="theme-color" content="#2a7c78">
+<link rel="apple-touch-icon" href="icons/icon-kid-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DayCheck">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -1043,7 +1069,7 @@ body{
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.034 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.035 · built by Abba</div>
 
 <script>
 /* ============================================================
