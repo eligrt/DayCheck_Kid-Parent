@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.035
+     DayCheck_Kid · v1.03.036
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -774,6 +774,16 @@
                  mainly matters on Android. This only gets a home-
                  screen icon that launches standalone, no browser
                  chrome — nothing else changes about how the app runs.
+     1.03.036 — no changes in this file. Bumped to stay in sync:
+                 installing both PWAs on the same device was replacing
+                 one with the other, since neither manifest had an
+                 explicit "id" and both files share an origin/folder.
+                 Fixed by adding a distinct "id"/"scope" to each
+                 manifest — see manifest-kid.json — plus a
+                 theme_color correction in DayCheck_Parent.html for
+                 its icon's navy background (was still set to the old
+                 gold). This file's manifest link/meta tags were
+                 already correct, nothing to change here.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -1069,7 +1079,7 @@ body{
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.035 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.036 · built by Abba</div>
 
 <script>
 /* ============================================================

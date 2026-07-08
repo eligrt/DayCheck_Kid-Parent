@@ -1,10 +1,12 @@
 {
+  "id": "/DayCheck_Parent.html",
   "name": "DayCheck · הורים",
-  "short_name": "DayCheck",
+  "short_name": "DayCheck הורים",
   "start_url": "DayCheck_Parent.html",
+  "scope": "DayCheck_Parent.html",
   "display": "standalone",
   "background_color": "#f7f3ea",
-  "theme_color": "#c48c2a",
+  "theme_color": "#314057",
   "orientation": "portrait",
   "icons": [
     { "src": "icon-parent-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

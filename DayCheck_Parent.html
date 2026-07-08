@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.035
+     DayCheck_Parent · v1.03.036
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -512,6 +512,23 @@
                  served after an update ships). This only gets Abba a
                  home-screen icon that launches standalone, no browser
                  chrome — nothing else changes about how the app runs.
+     1.03.036 — installing both PWAs on the same device replaced one
+                 with the other — neither manifest had an explicit
+                 "id", so the browser fell back to inferring app
+                 identity in a way that collided since both files live
+                 in the same folder/origin. Added a distinct "id" and
+                 "scope" to manifest-kid.json and manifest-parent.json
+                 (kid: /DayCheck_Kid.html, parent: /DayCheck_Parent.html)
+                 so they're recognized as two separate installable
+                 apps. Also gave the parent manifest its own
+                 short_name ("DayCheck הורים" instead of the shared
+                 "DayCheck") so the home-screen label doesn't also
+                 read as identical. Separately: the parent app's icon
+                 background became navy in the final icon set, but
+                 theme_color (both here and in manifest-parent.json)
+                 was still the old gold — updated to #314057 to match,
+                 since this is what colors the status bar / address
+                 bar chrome when the app is open.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -519,7 +536,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>DayCheck · הורים</title>
 <link rel="manifest" href="manifest-parent.json">
-<meta name="theme-color" content="#c48c2a">
+<meta name="theme-color" content="#314057">
 <link rel="apple-touch-icon" href="icons/icon-parent-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -731,7 +748,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.035</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.036</div>
 
 <script>
 /* ============================================================

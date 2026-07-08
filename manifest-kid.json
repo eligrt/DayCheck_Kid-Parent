@@ -1,7 +1,9 @@
 {
+  "id": "/DayCheck_Kid.html",
   "name": "DailyChecklist",
   "short_name": "DayCheck",
   "start_url": "DayCheck_Kid.html",
+  "scope": "DayCheck_Kid.html",
   "display": "standalone",
   "background_color": "#f7f3ea",
   "theme_color": "#2a7c78",
