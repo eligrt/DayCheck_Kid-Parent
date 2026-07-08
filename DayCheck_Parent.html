@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.037
+     DayCheck_Parent · v1.03.038
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -543,6 +543,29 @@
                  lowering already-recorded percentages. Nothing to
                  fix, just noting it since it's a real side effect of
                  adding tasks after the fact.
+     1.03.038 — fixed a real staleness bug: editing a task (reject/
+                 approve-late), voiding a block, or voiding a day from
+                 inside a drilled-in day updated that day's own % live,
+                 but the history list rows and week aggregates (built
+                 from a separately-cached historyDays/queueDays array)
+                 didn't refresh until the parent left and re-entered the
+                 tab. saveOverride() now refreshes both lists on every
+                 write, in the background, regardless of which view
+                 triggered it. Also added a lightweight "edited after
+                 close" flag: any of those same edits made while a day's
+                 dayStatus is already 'closed' now sets
+                 editedAfterClose:true, shown as a small ✎ next to that
+                 day's % in the history list and as a banner in its
+                 detail view ("נערך לאחר סגירת היום") — closing a day
+                 (closeDay) always clears the flag, since a fresh close
+                 means these are the final numbers. This does NOT gate
+                 editing behind reopening the day to "לבדיקה" first —
+                 direct edit-in-place stays available on closed days
+                 (fewer taps for small corrections, and doesn't pollute
+                 the queue's "needs review" meaning with days that are
+                 actually already reviewed) — it just makes the edit
+                 visible instead of silent. reopenForReview() still
+                 exists as a separate, heavier path for larger revisits.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -611,6 +634,10 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 .day-voided-banner{
   background:rgba(138,63,55,.12);border:1px solid rgba(138,63,55,.4);border-radius:10px;
   padding:10px 14px;margin-bottom:14px;text-align:center;color:var(--void);font-size:13px;font-weight:700;
+}
+.day-edited-banner{
+  background:rgba(42,124,120,.12);border:1px solid rgba(42,124,120,.4);border-radius:10px;
+  padding:10px 14px;margin-bottom:14px;text-align:center;color:var(--teal-dark);font-size:13px;font-weight:700;
 }
 .day-context-banner{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
@@ -762,7 +789,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.037</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.038</div>
 
 <script>
 /* ============================================================
@@ -1042,6 +1069,15 @@ function loadWeeklyStars(dateKey){
   }
 }
 
+// If a parent edits a task/block/day-void from inside a day that's
+// already closed (i.e. from history, not the queue), we flag it rather
+// than silently letting a "closed" day's numbers drift with no trace.
+// Closing (closeDay) always clears the flag — a fresh close means "these
+// are the final numbers," even if they were touched after a prior close.
+function withEditedFlag(patch){
+  return currentDayData.dayStatus === 'closed' ? {...patch, editedAfterClose:true} : patch;
+}
+
 function saveOverride(patch){
   const dateKey = viewingDate;
   const current = loadOverridesLocal(dateKey);
@@ -1053,6 +1089,12 @@ function saveOverride(patch){
     currentDayData = {...currentDayData, ...merged};
     renderContent();
   }
+  // Any override can be written from inside a drilled-in day (today,
+  // queue-inline, or a closed history day) — refresh the queue/history
+  // summary lists in the background so their cached %/star rollups don't
+  // go stale until the parent happens to leave and re-enter the tab.
+  loadQueue();
+  loadHistory();
 }
 
 /* Queue: scan the last 14 days, keep any that aren't today and aren't closed */
@@ -1129,7 +1171,7 @@ function loadHistory(){
         const merged = {...base, ...overrides};
         const tasks = tasksForDate(dateKey);
         const stats = computeDayStats(merged, tasks);
-        return {date:dateKey, weekKey:weekKeyFor(dateKey), pct:stats.pct, done:stats.doneCount, denom:stats.denomCount, stars:starsEarnedFor(merged), starItems:earnedBonusItemsFor(merged), dayVoided: stats.dayVoided};
+        return {date:dateKey, weekKey:weekKeyFor(dateKey), pct:stats.pct, done:stats.doneCount, denom:stats.denomCount, stars:starsEarnedFor(merged), starItems:earnedBonusItemsFor(merged), dayVoided: stats.dayVoided, editedAfterClose: !!merged.editedAfterClose};
       })
     )).then(results=>{
       historyDays = results.filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
@@ -1145,7 +1187,7 @@ function loadHistory(){
       const merged = {...base, ...overrides};
       const tasks = tasksForDate(dateKey);
       const stats = computeDayStats(merged, tasks);
-      return {date:dateKey, weekKey:weekKeyFor(dateKey), pct:stats.pct, done:stats.doneCount, denom:stats.denomCount, stars:starsEarnedFor(merged), starItems:earnedBonusItemsFor(merged), dayVoided: stats.dayVoided};
+      return {date:dateKey, weekKey:weekKeyFor(dateKey), pct:stats.pct, done:stats.doneCount, denom:stats.denomCount, stars:starsEarnedFor(merged), starItems:earnedBonusItemsFor(merged), dayVoided: stats.dayVoided, editedAfterClose: !!merged.editedAfterClose};
     }).filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
     if(activeTab==='history') renderContent();
   }
@@ -1158,12 +1200,12 @@ function toggleTaskReject(taskId){
   const overrides = {...(currentDayData.taskOverrides||{})};
   if(overrides[taskId]==='rejected') delete overrides[taskId];
   else overrides[taskId] = 'rejected';
-  saveOverride({taskOverrides: overrides});
+  saveOverride(withEditedFlag({taskOverrides: overrides}));
 }
 function approveLate(taskId){
   const overrides = {...(currentDayData.taskOverrides||{})};
   overrides[taskId] = 'approved';
-  saveOverride({taskOverrides: overrides});
+  saveOverride(withEditedFlag({taskOverrides: overrides}));
 }
 
 function animateBlockClose(blockId, after){
@@ -1231,21 +1273,21 @@ function toggleParentBlock(blockId){
 function toggleBlockVoid(blockId){
   const voids = {...(currentDayData.blockVoids||{})};
   if(voids[blockId]) delete voids[blockId]; else voids[blockId] = true;
-  saveOverride({blockVoids: voids});
+  saveOverride(withEditedFlag({blockVoids: voids}));
 }
 function confirmVoidDay(){
   const willVoid = !currentDayData.dayVoided;
   showConfirm(
     willVoid ? 'לבטל את היום כולו?' : 'לשחזר את היום?',
     willVoid ? 'כל המשימות שסומנו כבוצעו לא ייספרו היום.' : 'היום יחזור להיספר כרגיל.',
-    ()=>{ saveOverride({dayVoided: willVoid}); setTimeout(loadHistory, 150); },
+    ()=>{ saveOverride(withEditedFlag({dayVoided: willVoid})); setTimeout(loadHistory, 150); },
     willVoid ? 'danger' : 'positive'
   );
 }
 function closeDay(){
   const isTodayNow = viewingDate === todayKey;
   showConfirm('לסגור את היום?', isTodayNow ? 'היום יעבור להיסטוריה.' : 'היום ייעלם מרשימת הבדיקה.', ()=>{
-    saveOverride({dayStatus:'closed'});
+    saveOverride({dayStatus:'closed', editedAfterClose:false});
     setTimeout(()=>{ loadQueue(); loadHistory(); collapseDayView(); }, 150);
   }, 'positive');
 }
@@ -1482,6 +1524,7 @@ function renderHistoryList(content){
       row.className = 'history-day-card';
       const d = dateFromKey(hd.date);
       const voidedTag = hd.dayVoided ? ' ⚠' : '';
+      const editedTag = hd.editedAfterClose ? ' ✎' : '';
       const hasStars = hd.starItems && hd.starItems.length;
       const starsOpen = hasStars && expandedHistoryStars.has(hd.date);
       row.innerHTML = `
@@ -1490,7 +1533,7 @@ function renderHistoryList(content){
             <div class="queue-day-date">${d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}</div>
             <div class="queue-day-weekday">${d.toLocaleDateString('he-IL',{weekday:'long'})}</div>
           </div>
-          <div class="queue-pct">${hd.pct}%${voidedTag}</div>
+          <div class="queue-pct">${hd.pct}%${voidedTag}${editedTag}</div>
           <div class="history-day-stars-cell">${hd.stars ? `<div class="history-day-stars${hasStars ? ' has-detail' : ''}">⭐ ${hd.stars}</div>` : ''}</div>
           <div class="history-day-toggle-cell">${hasStars ? `<div class="history-day-toggle">${starsOpen ? '▾' : '◂'}</div>` : ''}</div>
         </div>`;
@@ -1580,6 +1623,12 @@ function renderDayDetail(content, opts){
     banner.className = 'day-voided-banner';
     banner.textContent = '⚠ היום סומן כמבוטל — אחוז ההשלמה לא נספר';
     content.appendChild(banner);
+  }
+  if(currentDayData.dayStatus === 'closed' && currentDayData.editedAfterClose){
+    const editedBanner = document.createElement('div');
+    editedBanner.className = 'day-edited-banner';
+    editedBanner.textContent = '✎ נערך לאחר סגירת היום';
+    content.appendChild(editedBanner);
   }
 
   const actions = document.createElement('div');
