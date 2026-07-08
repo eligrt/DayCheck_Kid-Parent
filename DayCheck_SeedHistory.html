@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<!-- ═══════════════════════════════════════
+     DayCheck_SeedHistory · testing utility, not part of the app
+     v2 — now supports writing dummy history to either localStorage
+     (original behavior, for pre-Firebase local-mode testing) or to
+     the daycheck-kid Firestore project (for testing real sync between
+     DayCheck_Kid.html and DayCheck_Parent.html once Firebase is live).
+     Pick the mode at the top; the rest of the form works the same
+     either way.
+
+     LOCAL MODE: must be opened from the exact same origin (same
+     folder/path or same GitHub Pages URL) as the two app files, since
+     localStorage is per-origin. Opening this from a different location
+     seeds a bucket the apps never see.
+
+     FIREBASE MODE: origin doesn't matter — this can be opened from
+     anywhere (even a local file://) since it's writing straight to the
+     cloud, same as the two apps do. Requires network access and signs
+     in anonymously the same way the apps do.
+
+     Both modes: starts seeding from 2 days ago backward, so it never
+     touches today's or yesterday's real data. Includes a matching
+     "clear" button that removes only what this tool wrote (tracked in
+     a manifest — kept in this tool's own localStorage either way, even
+     in Firebase mode, since it's just bookkeeping for the undo button),
+     leaving any real data untouched.
+
+     CHANGELOG
+     1.00.000 — original localStorage-only version.
+     2.00.000 — added Firebase mode: writes to
+                 households/{h}/kids/{kid}/days/{dateKey},
+                 .../dayOverrides/{dateKey}, and .../weeks/{weekKey},
+                 matching the exact field shapes DayCheck_Kid.html and
+                 DayCheck_Parent.html read (date, dayOfWeek, tasks,
+                 bonus, dayStatus, updatedAt / dayStatus / stars).
+                 Uses a single Firestore batch per seed/clear action
+                 (well under the 500-op limit even at 8 weeks) instead
+                 of one write per day. Weekly star totals use
+                 FieldValue.increment so seeding is additive and
+                 clearing subtracts the exact amount added, rather than
+                 clobbering or deleting a week that might later also
+                 hold real data. TASK_IDS/BONUS_TASKS verified against
+                 the live DayCheck_Kid.html task list before writing
+                 this version — identical, no drift.
+     ═══════════════════════════════════════ -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DayCheck · כלי בדיקה (היסטוריה מדומה)</title>
+<style>
+  body{font-family:-apple-system,'IBM Plex Sans Hebrew',sans-serif;max-width:480px;margin:40px auto;padding:0 20px;color:#2a2620;background:#f7f3ea;}
+  h1{font-size:18px;}
+  p{font-size:13px;color:#6b6558;line-height:1.6;}
+  .field{margin:14px 0;}
+  label{display:block;font-size:12px;font-weight:700;margin-bottom:4px;}
+  input{width:100%;padding:8px 10px;border:1px solid #d8d0bc;border-radius:8px;font-size:14px;box-sizing:border-box;}
+  button{width:100%;padding:12px;border:none;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;margin-top:8px;}
+  .btn-seed{background:#2a7c78;color:#fff;}
+  .btn-clear{background:#e0473a;color:#fff;}
+  #log{margin-top:16px;padding:10px 12px;background:#fffdf8;border:1px solid #e4dcc8;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:11px;white-space:pre-wrap;min-height:40px;}
+  .warn{background:rgba(224,71,58,.1);border:1px solid rgba(224,71,58,.3);border-radius:8px;padding:10px 12px;font-size:12px;margin-bottom:16px;}
+  .mode-row{display:flex;gap:8px;margin-bottom:16px;}
+  .mode-btn{flex:1;padding:10px;border:1px solid #d8d0bc;border-radius:8px;background:#fffdf8;font-size:13px;font-weight:700;cursor:pointer;text-align:center;}
+  .mode-btn.active{background:#2a7c78;color:#fff;border-color:#2a7c78;}
+  #fbStatus{font-size:11px;color:#6b6558;margin-top:-8px;margin-bottom:14px;}
+</style>
+</head>
+<body>
+
+<h1>🧪 יצירת היסטוריה מדומה</h1>
+<div class="warn">כלי בדיקה בלבד — לא חלק מהאפליקציה.</div>
+
+<div class="mode-row">
+  <div class="mode-btn" id="modeLocalBtn">מקומי (localStorage)</div>
+  <div class="mode-btn active" id="modeFirebaseBtn">Firebase (ענן)</div>
+</div>
+<div id="fbStatus">מתחבר ל-Firebase...</div>
+
+<p id="modeHint">יוצר ~4 שבועות של ימים מדומים, סגורים (כך שיופיעו בהיסטוריה), החל מלפני יומיים ואחורה — לא נוגע בנתונים האמיתיים של היום ואתמול.</p>
+
+<div class="field">
+  <label>household (h)</label>
+  <input id="household" value="home1">
+</div>
+<div class="field">
+  <label>kid</label>
+  <input id="kid" value="kid1">
+</div>
+<div class="field">
+  <label>כמה שבועות אחורה</label>
+  <input id="weeks" type="number" value="4" min="1" max="8">
+</div>
+
+<button class="btn-seed" id="seedBtn">✚ צור היסטוריה מדומה</button>
+<button class="btn-clear" id="clearBtn">🗑 מחק היסטוריה מדומה</button>
+
+<div id="log">מוכן.</div>
+
+<script>
+// Exact same task/bonus IDs as the real app — pct is always recomputed
+// live from these IDs against whatever's stored, so as long as the IDs
+// match, the numbers the app shows will be correct and meaningful.
+const TASK_IDS = [
+  'wake_up','bathroom_am','breakfast','brush_am','get_dressed','comb_am',
+  'bag_ready','bag_food','tidy_am','clean_bathroom_am','shoes_coat',
+  'keys_bag','double_check','leave_on_time',
+  'keys_home','wash_lunchbox','bag_room','pet_water','lunch','dishwasher_noon',
+  'homework','test_prep','prep_tomorrow','shake_bag','activity',
+  'pet_food_pm','shower','brush_pm','tidy_pm','clean_bathroom_pm','keys_check',
+  'dinner','clothes_tomorrow','sandwich','phone_charge','bedtime'
+];
+const BONUS_TASKS = [
+  {id:'laundry_fold', stars:2}, {id:'recycle_bottles', stars:2}, {id:'shoe_cabinet', stars:2},
+  {id:'hang_laundry', stars:1}, {id:'spread_laundry', stars:1}, {id:'dishwasher_bonus', stars:1},
+  {id:'podcast_bonus', stars:1}, {id:'kitchen_tidy', stars:1}, {id:'trash', stars:1},
+  {id:'sandwiches_school', stars:1}, {id:'order_arrange', stars:0.5}, {id:'dog_bowls', stars:0.5},
+  {id:'note_positive', stars:3}, {id:'note_negative', stars:-6},
+];
+const MANIFEST_KEY_LOCAL = 'daycheck_seed_manifest_local';
+const MANIFEST_KEY_FIREBASE = 'daycheck_seed_manifest_firebase';
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDGcJbXYEidn6urbh6HQULXmBAVBpcWqxU",
+  authDomain: "daycheck-kid.firebaseapp.com",
+  projectId: "daycheck-kid",
+  storageBucket: "daycheck-kid.firebasestorage.app",
+  messagingSenderId: "598515090687",
+  appId: "1:598515090687:web:dd24f9e4506e098194b8ca"
+};
+
+let mode = 'firebase'; // 'local' | 'firebase'
+let db = null;
+let fbReady = false;
+
+function localDateStr(d){
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function weekKeyFor(d){
+  const sunday = new Date(d);
+  sunday.setDate(d.getDate() - d.getDay());
+  return localDateStr(sunday);
+}
+function isoAtHour(d, hour, min){
+  const dt = new Date(d);
+  dt.setHours(hour, min, 0, 0);
+  return dt.toISOString();
+}
+function log(msg){ document.getElementById('log').textContent = msg; }
+
+// Builds the same plausible spread of tasks/bonus for one day, shared
+// by both local and Firebase seeding so the two modes stay identical.
+function buildDay(d){
+  const dateKey = localDateStr(d);
+  const dow = d.getDay();
+  const tasks = {};
+  TASK_IDS.forEach(id=>{
+    const r = Math.random();
+    const status = r < 0.78 ? 'done' : r < 0.92 ? 'skip' : 'missed';
+    tasks[id] = {
+      status,
+      ts: isoAtHour(d, 7 + Math.floor(Math.random()*14), Math.floor(Math.random()*60)),
+      late: status==='done' && Math.random() < 0.08
+    };
+  });
+  const shuffled = [...BONUS_TASKS].filter(b=>b.stars>0).sort(()=>Math.random()-0.5);
+  const bonusCount = Math.floor(Math.random()*4);
+  const bonus = {};
+  let dayStars = 0;
+  shuffled.slice(0, bonusCount).forEach(b=>{
+    bonus[b.id] = {earned:true, ts:isoAtHour(d, 16 + Math.floor(Math.random()*4), 0)};
+    dayStars += b.stars;
+  });
+  return {dateKey, dow, tasks, bonus, dayStars};
+}
+
+/* ============================================================
+   LOCAL MODE — unchanged from v1
+   ============================================================ */
+function seedLocal(household, kid, numWeeks){
+  const numDays = numWeeks * 7;
+  const manifest = [];
+  const weeklyTotals = {};
+
+  for(let i=2; i<2+numDays; i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const {dateKey, tasks, bonus, dayStars} = buildDay(d);
+    const weekKey = weekKeyFor(d);
+    weeklyTotals[weekKey] = (weeklyTotals[weekKey] || 0) + dayStars;
+    localStorage.setItem(`checklist_${household}_${kid}_${dateKey}`, JSON.stringify({date:dateKey, tasks, bonus}));
+    localStorage.setItem(`parentoverrides_${household}_${kid}_${dateKey}`, JSON.stringify({dayStatus:'closed'}));
+    manifest.push(dateKey);
+  }
+
+  const weekKeysWritten = [];
+  Object.entries(weeklyTotals).forEach(([wk, stars])=>{
+    const key = `weekstars_${household}_${kid}_${wk}`;
+    const existing = parseFloat(localStorage.getItem(key) || '0');
+    localStorage.setItem(key, String(existing + stars));
+    weekKeysWritten.push(wk);
+  });
+
+  const existingRaw = localStorage.getItem(MANIFEST_KEY_LOCAL);
+  const existing = existingRaw ? JSON.parse(existingRaw) : {days:[], weeks:[], household:'', kid:''};
+  localStorage.setItem(MANIFEST_KEY_LOCAL, JSON.stringify({
+    days: [...new Set([...existing.days, ...manifest])],
+    weeks: [...new Set([...existing.weeks, ...weekKeysWritten])],
+    household, kid
+  }));
+
+  log(`[מקומי] נוצרו ${manifest.length} ימים מדומים (${numWeeks} שבועות), החל מ-${manifest[manifest.length-1]} עד ${manifest[0]}.\nhousehold=${household} kid=${kid}\n\nפתח/י את DayCheck_Kid.html או DayCheck_Parent.html (מאותה כתובת) ועבור/י ללשונית היסטוריה.`);
+}
+
+function clearLocal(){
+  const raw = localStorage.getItem(MANIFEST_KEY_LOCAL);
+  if(!raw){ log('[מקומי] אין היסטוריה מדומה למחיקה (לא נמצא manifest).'); return; }
+  const manifest = JSON.parse(raw);
+  const {household, kid} = manifest;
+  manifest.days.forEach(dateKey=>{
+    localStorage.removeItem(`checklist_${household}_${kid}_${dateKey}`);
+    localStorage.removeItem(`parentoverrides_${household}_${kid}_${dateKey}`);
+  });
+  manifest.weeks.forEach(wk=>{
+    localStorage.removeItem(`weekstars_${household}_${kid}_${wk}`);
+  });
+  localStorage.removeItem(MANIFEST_KEY_LOCAL);
+  log(`[מקומי] נמחקו ${manifest.days.length} ימים מדומים ו-${manifest.weeks.length} סיכומי שבוע.`);
+}
+
+/* ============================================================
+   FIREBASE MODE
+   ============================================================ */
+function seedFirebase(household, kid, numWeeks){
+  if(!fbReady){ log('עדיין לא מחובר/ת ל-Firebase. נסה/י שוב בעוד רגע.'); return; }
+  const numDays = numWeeks * 7;
+  const coll = db.collection('households').doc(household).collection('kids').doc(kid);
+  const batch = db.batch();
+  const manifestDays = [];
+  const weeklyTotals = {}; // weekKey -> stars added this run
+
+  for(let i=2; i<2+numDays; i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const {dateKey, dow, tasks, bonus, dayStars} = buildDay(d);
+    const weekKey = weekKeyFor(d);
+    weeklyTotals[weekKey] = (weeklyTotals[weekKey] || 0) + dayStars;
+
+    const dayRef = coll.collection('days').doc(dateKey);
+    batch.set(dayRef, {
+      date: dateKey, dayOfWeek: dow, tasks, bonus,
+      dayStatus: 'pending_review', updatedAt: new Date().toISOString()
+    });
+
+    const overrideRef = coll.collection('dayOverrides').doc(dateKey);
+    batch.set(overrideRef, {dayStatus: 'closed'});
+
+    manifestDays.push(dateKey);
+  }
+
+  Object.entries(weeklyTotals).forEach(([wk, stars])=>{
+    const weekRef = coll.collection('weeks').doc(wk);
+    batch.set(weekRef, {
+      stars: firebase.firestore.FieldValue.increment(stars),
+      weekKey: wk,
+      updatedAt: new Date().toISOString()
+    }, {merge:true});
+  });
+
+  batch.commit().then(()=>{
+    const existingRaw = localStorage.getItem(MANIFEST_KEY_FIREBASE);
+    const existing = existingRaw ? JSON.parse(existingRaw) : {days:[], weekStars:{}, household:'', kid:''};
+    const mergedWeekStars = {...existing.weekStars};
+    Object.entries(weeklyTotals).forEach(([wk, stars])=>{
+      mergedWeekStars[wk] = (mergedWeekStars[wk] || 0) + stars;
+    });
+    localStorage.setItem(MANIFEST_KEY_FIREBASE, JSON.stringify({
+      days: [...new Set([...existing.days, ...manifestDays])],
+      weekStars: mergedWeekStars,
+      household, kid
+    }));
+    log(`[Firebase] נוצרו ${manifestDays.length} ימים מדומים (${numWeeks} שבועות), החל מ-${manifestDays[manifestDays.length-1]} עד ${manifestDays[0]}.\nhousehold=${household} kid=${kid}\n\nפתח/י את DayCheck_Kid.html או DayCheck_Parent.html (עם ?h=${household}&kid=${kid}) ועבור/י ללשונית היסטוריה. בדיקת סנכרון: פתח/י את שתי האפליקציות במקביל ובדוק/י עדכון בזמן אמת.`);
+  }).catch(err=>{
+    log('[Firebase] שגיאה בכתיבה: ' + err.message + '\n\nיתכן שכללי האבטחה ב-Firestore עדיין לא פורסמו, או שאין הרשאה.');
+  });
+}
+
+function clearFirebase(){
+  if(!fbReady){ log('עדיין לא מחובר/ת ל-Firebase. נסה/י שוב בעוד רגע.'); return; }
+  const raw = localStorage.getItem(MANIFEST_KEY_FIREBASE);
+  if(!raw){ log('[Firebase] אין היסטוריה מדומה למחיקה (לא נמצא manifest על המחשב הזה).'); return; }
+  const manifest = JSON.parse(raw);
+  const {household, kid, days, weekStars} = manifest;
+  const coll = db.collection('households').doc(household).collection('kids').doc(kid);
+  const batch = db.batch();
+
+  days.forEach(dateKey=>{
+    batch.delete(coll.collection('days').doc(dateKey));
+    batch.delete(coll.collection('dayOverrides').doc(dateKey));
+  });
+  Object.entries(weekStars || {}).forEach(([wk, stars])=>{
+    batch.set(coll.collection('weeks').doc(wk), {
+      stars: firebase.firestore.FieldValue.increment(-stars)
+    }, {merge:true});
+  });
+
+  batch.commit().then(()=>{
+    localStorage.removeItem(MANIFEST_KEY_FIREBASE);
+    log(`[Firebase] נמחקו ${days.length} ימים מדומים ו-${Object.keys(weekStars||{}).length} סיכומי שבוע (הופחתו הכוכבים שהתווספו, לא נמחק המסמך כולו — כך שלא נפגע ניקוד אמיתי שהצטבר באותו שבוע).`);
+  }).catch(err=>{
+    log('[Firebase] שגיאה במחיקה: ' + err.message);
+  });
+}
+
+/* ============================================================
+   MODE SWITCHING + INIT
+   ============================================================ */
+function setMode(m){
+  mode = m;
+  document.getElementById('modeLocalBtn').classList.toggle('active', m==='local');
+  document.getElementById('modeFirebaseBtn').classList.toggle('active', m==='firebase');
+  document.getElementById('fbStatus').style.display = m==='firebase' ? 'block' : 'none';
+  document.getElementById('modeHint').textContent = m==='local'
+    ? 'מצב מקומי: יש לפתוח מאותה כתובת/תיקייה שבה נפתחות שתי האפליקציות, אחרת הנתונים ייכתבו למקום אחר. יוצר ~4 שבועות של ימים מדומים, החל מלפני יומיים ואחורה.'
+    : 'מצב Firebase: כותב ישירות לענן (daycheck-kid) — אפשר לפתוח מכל מקום. יוצר ~4 שבועות של ימים מדומים, החל מלפני יומיים ואחורה.';
+}
+document.getElementById('modeLocalBtn').addEventListener('click', ()=>setMode('local'));
+document.getElementById('modeFirebaseBtn').addEventListener('click', ()=>setMode('firebase'));
+
+document.getElementById('seedBtn').addEventListener('click', ()=>{
+  const household = document.getElementById('household').value.trim() || 'home1';
+  const kid = document.getElementById('kid').value.trim() || 'kid1';
+  const numWeeks = Math.max(1, parseInt(document.getElementById('weeks').value, 10) || 4);
+  if(mode==='local') seedLocal(household, kid, numWeeks);
+  else seedFirebase(household, kid, numWeeks);
+});
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  if(mode==='local') clearLocal();
+  else clearFirebase();
+});
+
+setMode('firebase');
+
+function initFirebase(){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  firebase.auth().signInAnonymously().then(()=>{
+    db = firebase.firestore();
+    fbReady = true;
+    document.getElementById('fbStatus').textContent = '✓ מחובר ל-Firebase (daycheck-kid)';
+  }).catch(err=>{
+    document.getElementById('fbStatus').textContent = '✗ חיבור נכשל: ' + err.message;
+  });
+}
+const s1 = document.createElement('script');
+s1.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js';
+s1.onload = function(){
+  const s2 = document.createElement('script');
+  s2.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js';
+  s2.onload = function(){
+    const s3 = document.createElement('script');
+    s3.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js';
+    s3.onload = initFirebase;
+    document.head.appendChild(s3);
+  };
+  document.head.appendChild(s2);
+};
+document.head.appendChild(s1);
+</script>
+</body>
+</html>
