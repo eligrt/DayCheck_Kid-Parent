@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.036
+     DayCheck_Kid · v1.03.037
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -784,6 +784,20 @@
                  its icon's navy background (was still set to the old
                  gold). This file's manifest link/meta tags were
                  already correct, nothing to change here.
+     1.03.037 — added a new morning task, "לשים לג'ינג'ר אוכל ומים
+                 (בוקר)" (id: pet_food_am), placed right before
+                 "לשים מפתחות בתיק" — same chore as the existing
+                 evening one, now twice a day. Relabeled the evening
+                 task from "לשים לג'ינג'ר אוכל ומים" to "...(ערב)" so
+                 the two are distinguishable in history views. Note:
+                 history/weekly stats always recompute against the
+                 *current* TASKS list (see simpleStatsFor/tasksForDow),
+                 there's no per-day snapshot of which tasks existed —
+                 so this new task now also counts (as not-done, unless
+                 marked skip) against every past day's denominator,
+                 quietly lowering already-recorded percentages. Nothing
+                 to fix, just noting it since it's a real side effect
+                 of adding tasks after the fact.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -1079,7 +1093,7 @@ body{
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.036 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.037 · built by Abba</div>
 
 <script>
 /* ============================================================
@@ -1128,6 +1142,7 @@ const TASKS = [
   {id:'tidy_am', block:'morning', label:'לסדר מיטה, שולחן עבודה ולוודא ארון סגור'},
   {id:'clean_bathroom_am', block:'morning', label:'לוודא ניקיון מקלחת ושירותים'},
   {id:'shoes_coat', block:'morning', label:'נעליים ; מעיל/קרם הגנה ; כובע'},
+  {id:'pet_food_am', block:'morning', label:"לשים לג'ינג'ר אוכל ומים (בוקר)"},
   {id:'keys_bag', block:'morning', label:"לשים מפתחות בתיק"},
   {id:'double_check', block:'morning', label:"דאבל צ'ק"},
   {id:'leave_on_time', block:'morning', label:'לצאת להסעה בזמן (07:05) ולעדכן את אבאמא'},
@@ -1145,7 +1160,7 @@ const TASKS = [
   {id:'shake_bag', block:'afternoon', label:'לנער תיק (בחוץ) ולרוקן מלכלוך'},
   {id:'activity', block:'afternoon', label:'חוגים'},
 
-  {id:'pet_food_pm', block:'evening', label:"לשים לג'ינג'ר אוכל ומים"},
+  {id:'pet_food_pm', block:'evening', label:"לשים לג'ינג'ר אוכל ומים (ערב)"},
   {id:'shower', block:'evening', label:'מקלחת + להסתרק'},
   {id:'brush_pm', block:'evening', label:'צחצוח שיניים'},
   {id:'tidy_pm', block:'evening', label:'סידור חדר שינה (כביסה + בגדים מפוזרים)'},
