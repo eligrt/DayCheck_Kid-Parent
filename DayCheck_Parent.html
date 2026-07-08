@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.033
+     DayCheck_Parent · v1.03.034
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -487,6 +487,20 @@
                  the new project the same way as before. No real data
                  existed in the old project yet (still pre-rules,
                  local-mode testing only), so nothing to migrate.
+     1.03.034 — the "close day" (approve) action was only rendering
+                 for past days — `if(!isToday){ ... closeBtn ... }` —
+                 by original design, since closing was meant as a
+                 next-day retrospective step done via the Queue tab.
+                 In practice, Yuvi sometimes finishes before bedtime
+                 and Abba wants to review and approve same-evening, so
+                 removed the isToday guard: the close/reopen actions
+                 now render on the Today view too, identically to how
+                 they already worked for past days. Also made the
+                 close confirmation's body text state-aware — it used
+                 to always say "the day will disappear from the review
+                 list," which was never true for today (today was
+                 never in that list to begin with); now says "the day
+                 will move to history" when closing today specifically.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -700,7 +714,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.033</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.034</div>
 
 <script>
 /* ============================================================
@@ -1180,7 +1194,8 @@ function confirmVoidDay(){
   );
 }
 function closeDay(){
-  showConfirm('לסגור את היום?', 'היום ייעלם מרשימת הבדיקה.', ()=>{
+  const isTodayNow = viewingDate === todayKey;
+  showConfirm('לסגור את היום?', isTodayNow ? 'היום יעבור להיסטוריה.' : 'היום ייעלם מרשימת הבדיקה.', ()=>{
     saveOverride({dayStatus:'closed'});
     setTimeout(()=>{ loadQueue(); loadHistory(); collapseDayView(); }, 150);
   }, 'positive');
@@ -1525,20 +1540,18 @@ function renderDayDetail(content, opts){
   voidBtn.textContent = stats.dayVoided ? 'שחזר יום' : 'בטל את היום';
   voidBtn.addEventListener('click', confirmVoidDay);
   actions.appendChild(voidBtn);
-  if(!isToday){
-    if(currentDayData.dayStatus === 'closed'){
-      const reopenBtn = document.createElement('div');
-      reopenBtn.className = 'btn-close-day';
-      reopenBtn.textContent = 'החזר ל"לבדיקה"';
-      reopenBtn.addEventListener('click', reopenForReview);
-      actions.appendChild(reopenBtn);
-    } else {
-      const closeBtn = document.createElement('div');
-      closeBtn.className = 'btn-close-day';
-      closeBtn.textContent = 'סגור יום (סיימתי לבדוק)';
-      closeBtn.addEventListener('click', closeDay);
-      actions.appendChild(closeBtn);
-    }
+  if(currentDayData.dayStatus === 'closed'){
+    const reopenBtn = document.createElement('div');
+    reopenBtn.className = 'btn-close-day';
+    reopenBtn.textContent = 'החזר ל"לבדיקה"';
+    reopenBtn.addEventListener('click', reopenForReview);
+    actions.appendChild(reopenBtn);
+  } else {
+    const closeBtn = document.createElement('div');
+    closeBtn.className = 'btn-close-day';
+    closeBtn.textContent = 'סגור יום (סיימתי לבדוק)';
+    closeBtn.addEventListener('click', closeDay);
+    actions.appendChild(closeBtn);
   }
   content.appendChild(actions);
 
