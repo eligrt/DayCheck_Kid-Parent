@@ -1,0 +1,1715 @@
+<!DOCTYPE html>
+<!-- ═══════════════════════════════════════
+     DayCheck_Parent · v1.03.033
+     Parent view — live today status, task/block/day override,
+     review queue for unclosed past days, parent-only school notes.
+     Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
+     language with DayCheck_Yuvi.html (the kid-facing app) — if the
+     task list changes there, it needs to change here too, since this
+     is currently a duplicated, not shared, definition.
+     ═══════════════════════════════════════
+     CHANGELOG
+     1.02.001 — first build. Today tab: live read of the current day's
+                 document, all time blocks expanded by default (parent
+                 wants a scan, not a step-by-step flow), per-task
+                 reject/restore, per-block void/restore, whole-day
+                 void/restore, amber "late" items get explicit
+                 approve/reject, bonus tasks shown read-only, parent-
+                 only note logging (positive/negative school feedback,
+                 since the kid can't self-report these). Review Queue
+                 tab: lists any unclosed past day (dayStatus !==
+                 'closed'), tap to open the same detail view scoped to
+                 that date, with a "close day" action once reviewed.
+                 Scoring treats void as punitive, not neutral erasure —
+                 a voided block/day forces its done tasks to stop
+                 counting as done (denominator unchanged), matching
+                 the original design intent that voiding should hurt
+                 the percentage, not just remove the record. Skip is
+                 still always excluded from the denominator, void or
+                 not — void targets dishonest completions, not tasks
+                 that legitimately didn't apply.
+                 Known limitation: local-storage mode only works if
+                 the parent view is opened in the same browser the kid
+                 used (localStorage doesn't sync across devices) — real
+                 cross-device oversight needs the Firebase project
+                 actually configured. Added a 'storage' event listener
+                 so local-mode still updates live across tabs of the
+                 same browser, for testing purposes.
+     1.02.002 — four fixes. (1) It wasn't clear why some done tasks
+                 showed אשר/דחה and others didn't — that's by design
+                 (only late items need approval), but the distinction
+                 was implicit. Added a quiet "✓ בזמן" tag to on-time
+                 done tasks so both categories are now visible, not
+                 just one of them. (2) Added the accumulative weekly
+                 star total as a third summary card (gold ring, same
+                 visual language as the kid app's), reading from the
+                 same weekly record the kid app maintains. (3) Phases
+                 are now collapsible, same animated look as the kid
+                 app (chevron, tap to toggle, height animates rather
+                 than snapping) — still default to all-expanded since
+                 a parent wants a scan, but can now collapse ones
+                 they've already reviewed. (4) Removed the redundant
+                 "דחה" button — it called the exact same function as
+                 the universal "✕" reject toggle every done task
+                 already has. Late items now only get the one button
+                 that's actually unique to them: "אשר".
+     1.02.003 — the bonus section was nearly invisible: its wrapper
+                 reused the same "section-items" class that 1.02.002's
+                 collapsible-phases feature just gave a default
+                 max-height:0 — but the bonus section is built outside
+                 the block loop, so it never got the code that opens
+                 that class back up, leaving it permanently clipped to
+                 almost nothing. Gave it its own class, unaffected by
+                 the accordion behavior, since it was never meant to
+                 collapse in the first place.
+     1.02.004 — earned bonus tasks were pills with no timestamp, the
+                 one part of this page that didn't show when something
+                 happened — inconsistent with the whole point of this
+                 view (timing matters for verifying honesty, and that
+                 applies to bonus tasks as much as required ones). Now
+                 rendered as the same item-row style as everything
+                 else (status dot, label, timestamp), earned items
+                 only — no void/reject controls, since bonus items
+                 don't carry that mechanism. Added the same week
+                 counter as the kid app ("שבוע 19+N") to the day-detail
+                 subtitle.
+     1.02.005 — PRIOR_WEEKS was off by one (19 → 20); the week counter
+                 in the subtitle is now wrapped in brackets, e.g.
+                 "[שבוע 20+1]", to read clearly as bookkeeping info,
+                 not part of the date itself. Notes are no longer
+                 parent-exclusive: renamed the stored field from
+                 parentNotes to dayNotes since Yuval can now log his
+                 own positive/negative note from the kid app's bonus
+                 curtain (see DayCheck_Yuvi.html changelog); each entry
+                 now carries a "by" tag ('parent'/'kid') and the notes
+                 list here shows who added it.
+     1.02.006 — notes now affect the star economy (matches the
+                 original spreadsheet): positive = +3⭐, negative = -6⭐
+                 — a flat penalty, not a day wipeout. "Killing" an
+                 entire day or block of stars remains a separate,
+                 parent-only power via the existing void controls,
+                 untouched by this change. Added writeWeeklyStars() so
+                 this view can actually write the weekly total for the
+                 first time (previously read-only here);
+                 starsFromNotesFor()/totalDayStars() fold note-derived
+                 stars into the "today" summary card alongside
+                 household bonuses; removeNote() reverses whichever
+                 delta the removed note had, using the value stored on
+                 the note entry itself.
+     1.02.007 — weeklyStars is no longer floored at 0 (removed from
+                 addNote/removeNote and the "today" summary card's
+                 totalDayStars). Same reasoning as the kid app: a
+                 negative note should be able to put the week in the
+                 red rather than just erasing progress with no lasting
+                 cost — he has to earn back to zero before the 15⭐
+                 goal counter starts moving again.
+     1.02.008 — reverted the separate note system entirely (addNote,
+                 removeNote, writeWeeklyStars, dayNotes, the "by"
+                 tagging) — overcomplicated. Positive/negative school
+                 notes are now just two more BONUS_TASKS entries
+                 (+3⭐ / -6⭐), toggled from the kid app's curtain like
+                 any other chore; this view goes back to fully
+                 read-only for stars (no more parent-side add/remove —
+                 that control point turned out unnecessary once notes
+                 stopped being a separate concept). "Today" star total
+                 reverted to starsEarnedFor(), which already includes
+                 these two now automatically.
+     1.03.001 — milestone bump only, no functional change: moving to
+                 1.03.xxx to mark the start of the weekly-view work.
+                 Per instruction, the middle number (03) will not bump
+                 again without explicit approval — until then all
+                 changes land as 1.03.xxx.
+     1.03.002 — three fixes: (1) footer/header were scrolling away with
+                 the page instead of staying pinned — body was using
+                 min-height:100svh (lets the page grow and scroll as a
+                 whole) instead of height:100svh + overflow:hidden like
+                 the kid app (locks the viewport, only .content scrolls
+                 internally); now matches. (2) added a third "היסטוריה"
+                 tab — the void/undo toggle on a day already worked
+                 fine, but once a day got closed it vanished from the
+                 queue with literally no way back to it, so an
+                 accidentally-voided closed day was unreachable. History
+                 shows the last 60 days regardless of status (closed
+                 included, marked ⚠ if voided), tapping any day opens
+                 the same day-detail screen with the same void/undo
+                 controls. (3) the back-link on a day-detail screen now
+                 returns to wherever you opened it from (queue or
+                 history) instead of always forcing back to queue.
+     1.03.003 — four fixes based on testing: (1) "בטל את הביטול" renamed
+                 to "שחזר יום" for consistency with the block-level
+                 "שחזר שלב" wording. (2) history is now the true
+                 opposite filter of the queue instead of a superset —
+                 it only includes days where dayStatus==='closed', and
+                 excludes today. Previously it showed every day
+                 regardless of review status, which broke the intended
+                 today → לבדיקה → היסטוריה pipeline (a day is in queue
+                 OR history, never both, never neither once it's past
+                 today). (3) the back-link label now reads "‹ חזרה
+                 להיסטוריה" when opened from history instead of always
+                 saying "‹ חזרה לתור", so it's clear where "close" on a
+                 day-detail screen actually returns you. (4) same
+                 history concept added to the kid app — see its own
+                 changelog.
+     1.03.004 — two changes: (1) history is now grouped by week using
+                 the same collapsible section style as the time-block
+                 cards — most recent week open by default, each week
+                 showing a combined %/star summary computed the correct
+                 way (sum of done over sum of applicable for the whole
+                 week, not an average of daily percentages), individual
+                 days listed underneath, tapping a day still opens the
+                 same day-detail screen as before. (2) fixed a real "lost
+                 context" problem on the day-detail screen: opening a
+                 day from queue/history left the previously-active tab
+                 still highlighted even though you'd left that list, and
+                 the only clue about which date you were viewing was an
+                 11px subtitle easy to miss. Now all three tabs
+                 deactivate the moment you drill into a specific day
+                 (signals "you're in a detail view now"), and a bold
+                 teal date banner sits at the top of the content itself
+                 whenever the day being viewed isn't today.
+     1.03.005 — fixed the same "week won't collapse" bug identified in
+                 the kid app: the "default-open the most recent week"
+                 fallback fired on every render, re-forcing that week
+                 open the instant it was closed. Now only fires once
+                 per session, so collapsing/expanding works normally
+                 regardless of how many weeks of data exist.
+     1.03.006 — three fixes: (1) the back-link arrow was pointing the
+                 wrong way for RTL — "‹" reads as the LTR convention for
+                 "back"; in an RTL layout, back motion reads naturally
+                 as "›" instead, so it looked backwards. (2) history day
+                 rows inside an expanded week dropped the "סגור" status
+                 pill — every row in history is closed by definition,
+                 so repeating it on every single day was pure noise —
+                 replaced with the day's star count (previously shown
+                 nowhere at the day level here, only kid app had it).
+     1.03.007 — three additions: (1) a closed day can now be sent back
+                 to "לבדיקה" — day-detail screen shows "החזר ל'לבדיקה'"
+                 instead of the close button when the day is already
+                 closed; sets dayStatus back to pending_review, which
+                 moves it out of history and back into the queue. (2)
+                 adopted the same per-block segmented ring from the kid
+                 app (one arc per task, colored by status) next to each
+                 block's name — a rejected "done" task renders as a miss
+                 in the ring, matching its status-dot in the item row
+                 below. (3) topbar bottom padding aligned with the kid
+                 app (0 → 10px) for consistent header sizing between
+                 the two apps.
+     1.03.008 — four changes: (1) history day rows show which bonus
+                 items were earned that day (star chips, matching the
+                 kid app), not just the total. (2) header un-stacked to
+                 a single row (title right, date left) instead of
+                 title-above-subtitle, matching the kid app and
+                 shrinking the header. (3) the separate back-link
+                 element is gone — the date/subtitle slot itself now
+                 doubles as a clickable breadcrumb ("‹ חזרה להיסטוריה" /
+                 "‹ חזrה לתور") when viewing a drilled-into day, via a
+                 new setSubtitle() helper that manages the clickable
+                 state consistently instead of two separate elements.
+                 (4) addressed the "feels like a whole new page"
+                 complaint about opening a day from queue/history: added
+                 a brief directional slide+fade when entering a day
+                 detail (content slides in from the left, matching "›"
+                 being the back direction) and the reverse when
+                 returning — a lightweight CSS animation on #content
+                 triggered via a one-shot pendingNavAnimation flag, not
+                 a full page-transition rewrite. Combined with the
+                 breadcrumb and the existing bold date banner in the
+                 content itself, this should read as "drilling into an
+                 item" rather than "navigating to a new page".
+     1.03.009 — three fixes: (1) star-label chips (pills) replaced with
+                 plain lines, one per item, each showing repeated star
+                 icons for its value ("⭐⭐ קיפול כביסה" for 2 stars)
+                 instead of just the name. (2) week-card styling brought
+                 in line with the kid app — this view was actually
+                 missing the mini progress bar under each week's header
+                 entirely (never had the CSS for it), individual day
+                 rows were separate floating cards with their own
+                 border/radius/margin instead of a seamless list inside
+                 the week card, and the pct number used a different
+                 color/font (gold-dark plain vs teal-dark monospace).
+                 All three now match the kid app exactly — turned out
+                 most of the "inconsistency" was actually missing pieces
+                 on this side rather than genuine design differences.
+     1.03.010 — two changes: (1) ported the kid app's vector star-icon
+                 system (starSVG/STAR_PATH) — history's earned-item
+                 stars now render as proper full/half icons in an
+                 aligned two-column grid instead of emoji-repeat text,
+                 matching the kid app exactly. (2) the two school-note
+                 bonus items (תרומה חיובית / תרומה שלילית) now carry
+                 green/red color identity in the read-only "בונוסים
+                 שהושגו" list too — green check + text for positive, red
+                 "!" mark + text for negative — matching the curtain
+                 styling added to the kid app.
+     1.03.012 — two fixes, plus a versioning note (jumping from 010 to
+                 012 — see below): (1) the header subtitle switched to
+                 "יובי · לבדיקה" / "יובי · היסטוריה" depending on tab,
+                 while the kid app always shows the actual date
+                 regardless of tab — inconsistent, and the tab itself
+                 already names the section, so restating it was
+                 redundant too. Added todayDateSubtitle() and now every
+                 non-detail view (today/queue/history) shows the same
+                 "יובי · [date] · [שבוע X+Y]" the kid app does; only a
+                 drilled-into day still shows the breadcrumb. (2) the
+                 positive/negative bonus-item styling from 1.03.010
+                 simplified: dot/text/stars reverted to identical to
+                 every other earned item, replaced with just a light
+                 row-background tint — matches the same simplification
+                 made in the kid app's curtain. Starting this version,
+                 DayCheck_Yuvi.html and DayCheck_Parent.html share the
+                 same version number even when only one file actually
+                 changes in a given round, so the two stay obviously in
+                 sync going forward.
+     1.03.013 — replaced drilling into a day (separate screen + tiny
+                 breadcrumb link as the only way back) with an inline
+                 accordion: tapping a day in the queue or history list
+                 expands it in place — the day rises to the top of its
+                 list, its full review content (summary rings, block
+                 void controls, task reject/restore, close/reopen day)
+                 unfurls beneath the row — same mechanic as the history
+                 week groups, just one level deeper. Tapping the row
+                 again, or the ✕ that replaces the chevron while open,
+                 collapses it. No more separate "dayDetail" screen,
+                 cameFromTab, or back-navigation animation — removed
+                 that machinery entirely rather than patching it.
+     1.03.014 — history reverted from the inline accordion back to a
+                 full drill-in screen: history already nests days
+                 inside week groups, so expanding a day inline there
+                 stacked two accordions and made the page far too
+                 tall. Tapping a history day now opens a real "‹ חזרה
+                 להיסטוריה" pill-button screen instead (היסטוריה tab
+                 stays visibly active throughout — no ambiguous blank
+                 tab state). Queue is unaffected and keeps the inline
+                 accordion from 1.03.013, since it's a flat list with
+                 no extra nesting.
+     1.03.015 — two space-saving tweaks: (1) in history rows, % and ⭐
+                 now sit side by side instead of stacked, shrinking row
+                 height. (2) the history drill-in screen's boxed "📅
+                 date · שבוע X+Y" banner is gone — that info is now a
+                 plain inline label sharing a row with the "‹ חזרה
+                 להיסטוריה" back button, same height, no box.
+     1.03.016 — the star-detail breakdown under each history row (which
+                 items earned the stars) is now collapsed by default,
+                 same as the kid app already does — only the ⭐ count
+                 shows up front. Tapping the ⭐ count itself expands/
+                 collapses the breakdown in place; tapping elsewhere on
+                 the row still opens the full day-detail screen as
+                 before, so the two actions don't conflict.
+     1.03.017 — the history drill-in day screen now opens with every
+                 phase block collapsed by default (just the ring +
+                 done/denom count per phase visible), instead of fully
+                 expanded — a closed day has already been reviewed, so
+                 there's no need to scan every task again. Today and
+                 the queue's inline day view are unaffected and still
+                 open fully expanded, since those are active review
+                 contexts. expandedBlocks is no longer reset inside
+                 loadDay() itself; each entry point (today/queue/
+                 history) now sets the right default before calling it.
+     1.03.018 — three queue-view fixes: (1) the queue's inline day
+                 accordion no longer shows the boxed "📅 date · שבוע
+                 X+Y" banner — same redundant-with-the-row-header issue
+                 the history screen had, same fix (showCtxBanner:false).
+                 (2) "סגור יום (סיימתי לבדוק)" switched from teal to
+                 the app's done-green — a closing/positive action
+                 shouldn't share a visual register with the void/danger
+                 red. (3) queue's phase blocks now also collapse by
+                 default, matching history from 1.03.017 — was
+                 previously left expanded on the assumption queue is
+                 an "active review" context, but the parent wants the
+                 same collapsed scan there too.
+     1.03.019 — three fixes: (1) the "אישור" button in confirmation
+                 popups no longer defaults to red/danger for every
+                 action — showConfirm() now takes a tone
+                 ('danger'/'positive'/'neutral') so closing a day and
+                 restoring a voided day show green, reopening for
+                 review shows teal, and only genuinely destructive
+                 actions (voiding) stay red. (2) history rows: % and ⭐
+                 now sit in fixed-width grid columns instead of a
+                 flexible row, so both line up exactly one under the
+                 other across rows regardless of whether a given day
+                 has any bonus stars — same fix applied to
+                 DayCheck_Yuvi.html's history rows (there, the toggle
+                 chevron also got its own fixed column so it stops
+                 shifting the date/pct/stars columns when a row has no
+                 expandable detail). (3) days within each history week
+                 are now sorted Sunday→Saturday (ascending date) instead
+                 of most-recent-first — weeks themselves are still
+                 newest-first, only the days inside each week changed
+                 order.
+     1.03.020 — history week headers redesigned: the inline "X/Y · Z% ·
+                 ⭐N" text is replaced with two labeled comparison bars
+                 (completion % and stars, each with its value at the
+                 left end) — makes it possible to scan which weeks were
+                 strong or weak at a glance instead of reading numbers
+                 one at a time. Stars bar is scaled against
+                 WEEKLY_STAR_GOAL (15) and caps visually at a full bar
+                 once a week hits or exceeds the goal — the label next
+                 to it still shows the real count, so exceeding the
+                 goal doesn't get lost. Same change in
+                 DayCheck_Yuvi.html. Queue is unaffected — no
+                 comparison bars there, since it's a handful of pending
+                 days rather than a scannable list — but queue rows now
+                 show a ⭐ count when collapsed, which they never did
+                 before (loadQueue() wasn't computing stars at all).
+     1.03.021 — two fixes: (1) the week-header bar label was on the
+                 wrong side — DOM order was label-then-track, which in
+                 RTL puts the label at the row's start (right) instead
+                 of the bar's far end (left), sitting right next to
+                 where the fill begins instead of where it terminates.
+                 Swapped to track-then-label in both files. (2) the ⭐
+                 count in a collapsed queue row was visually smaller/
+                 lighter than the % next to it (11px regular vs 15px
+                 mono bold) — scoped a size/weight match so both read
+                 as equally-weighted values on the same line.
+     1.03.022 — found the actual reason the parent history bars weren't
+                 rendering right: the week header reused the
+                 .section-header class, which is display:flex (row) —
+                 needed for the day-detail phase/block headers that
+                 also use it, but wrong for the week header now that it
+                 holds three stacked pieces (header row + 2 bars). All
+                 three were being squeezed into one horizontal line
+                 instead of stacking, collapsing the bars to nothing.
+                 Gave the week header its own class,
+                 .week-section-header (flex column, matching how
+                 DayCheck_Yuvi.html already did it), and added the
+                 missing .section-header-row rule (parent never had
+                 one — kid app did) so the date/count row inside it
+                 lays out correctly too. Verified by rendering the
+                 actual CSS/HTML before shipping this time.
+     1.03.023 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Yuvi.html, which fixed a 1px .tab padding
+                 drift (9px there vs 10px here) that made its dark
+                 header block ~2px shorter than this file's.
+     1.03.024 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Yuvi.html, which was silently skipping the
+                 local-mode badge text in initLocalMode() — this file
+                 always set it, which was also why the first history
+                 week landed at a different height between the two apps.
+     1.03.025 — did a full CSS diff against DayCheck_Yuvi.html instead
+                 of chasing individual reports one at a time: (1)
+                 .content top padding was 14px here vs 12px there —
+                 the remaining reason the first history week still sat
+                 lower. (2) day rows were structurally different: this
+                 file wrapped the toggle chevron inside the 64px star
+                 cell, while the kid app gives it its own dedicated
+                 column — meaning even with matching column widths, the
+                 star icon/count landed at a different sub-position
+                 within that column between the two apps. Rebuilt the
+                 row as the same single 4-column grid
+                 (date/%/⭐/chevron) the kid app already uses, so both
+                 now produce pixel-identical layouts from the same
+                 structure rather than two different structures that
+                 happen to look similar. Also matched the chevron's
+                 font-size (10px → 12px). Verified by rendering the
+                 actual CSS from both files side by side before
+                 shipping.
+     1.03.026 — today's phase blocks now also collapse by default,
+                 matching queue and history from 1.03.017/018 — was the
+                 last remaining view still opening fully expanded. The
+                 bonus/stars section is unaffected either way since it
+                 was never collapsible to begin with (cursor:default,
+                 no toggle handler, always shown in full).
+     1.03.027 — instead of chasing another one-off report, wrote a
+                 script to parse every CSS rule from both files and
+                 diff the ones that share a selector name — the actual
+                 source of every "not quite identical" report so far.
+                 Found and fixed: (1) .section-meta gap was 10px here
+                 vs 8px in DayCheck_Yuvi.html — that group (the X/Y
+                 count + chevron) sits pinned to the row's far edge, so
+                 the gap value directly shifts where the count text
+                 lands, which is exactly the "196/223 isn't in the same
+                 place" report. (2) .section-sub didn't set font-family
+                 explicitly (relied on inheritance landing on the same
+                 value) — made it explicit to match character-for-
+                 character. Remaining differences after the diff are
+                 intentional, not bugs: .item/.item-check styling
+                 differs because kid's day view is an interactive
+                 tappable checklist and this file's is a read-only
+                 review UI — genuinely different components, not the
+                 same element styled inconsistently. :root differs by
+                 exactly the two variables each file's unique features
+                 need (--void here for the void/danger color, --header-
+                 bg-2 there for the rings dashboard panel).
+     1.03.028 — one the diff script missed since it only compares
+                 identically-named selectors: .queue-day-left used a
+                 2px flex gap between the date and weekday lines, while
+                 DayCheck_Yuvi.html's equivalent (.history-day-weekday)
+                 used a 1px margin-top instead — different mechanism,
+                 different selector name, so the earlier diff couldn't
+                 catch it, but a real 1px height difference in that
+                 block, which is what set the whole row's height since
+                 it's the tallest grid cell. That's the "Sunday is 1-2px
+                 taller" report. Changed the gap to 1px to match.
+     1.03.029 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Yuvi.html, which fixed the bonus curtain's
+                 top-edge anchor (was measuring from #modeBadge, below
+                 the dark header, instead of the header itself) and
+                 made repeat taps on the star-row trigger toggle the
+                 curtain closed instead of replaying the open
+                 animation — this file has no bonus curtain.
+     1.03.030 — Firebase "plumbing" round 1: FIREBASE_CONFIG filled in
+                 with the real daycheck-yuvi project values (previously
+                 placeholders). Also added the piece that was missing
+                 from initFirebase(): it now calls
+                 firebase.auth().signInAnonymously() and waits for that
+                 to resolve before touching Firestore, since the
+                 security rules we're about to write will require an
+                 authenticated session. The firebase-auth-compat.js SDK
+                 is now loaded alongside the app/firestore SDKs for
+                 this reason. If sign-in fails for any reason, falls
+                 back to local mode same as a Firestore failure does.
+                 Still untested end-to-end — Firestore security rules
+                 not written yet, so this round is code-only.
+     1.03.031 — GitHub Pages is staying as the host, so scrubbed the
+                 one place Yuvi's actual name was hardcoded:
+                 KID_NAME was 'יובי' directly in source; now reads
+                 from a ?name= URL param (same pattern as ?h= and
+                 ?kid=), defaulting to the generic 'הילד/ה' if not
+                 supplied. The bookmarked/shared link on each device
+                 now needs ?name=יובי appended for the real name to
+                 show — the repo itself no longer contains it. Left
+                 the handful of "יובי" mentions inside changelog
+                 comments further up in this file as-is (historical
+                 record, not runtime output) pending confirmation.
+     1.03.032 — no functional changes in this file. Bumped to stay in
+                 sync: DayCheck_Yuvi.html was renamed to
+                 DayCheck_Kid.html, matching this file's already-
+                 generic naming. If you're re-reading these changelog
+                 comments, note references to "DayCheck_Yuvi.html"
+                 above this point predate the rename.
+     1.03.033 — swapped FIREBASE_CONFIG to a fresh Firebase project.
+                 The old "daycheck-yuvi" project had the name baked
+                 into projectId/authDomain/storageBucket — visible in
+                 this file's public source even after the KID_NAME
+                 fix in 1.03.031, since project IDs can't be renamed
+                 after creation. Deleted that project and created
+                 "daycheck-kid" instead, matching the file-naming
+                 convention. Firestore + Anonymous Auth re-enabled on
+                 the new project the same way as before. No real data
+                 existed in the old project yet (still pre-rules,
+                 local-mode testing only), so nothing to migrate.
+     ═══════════════════════════════════════ -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>DayCheck · הורים</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#f7f3ea;--paper-hi:#fffdf8;--paper-edge:#e4dcc8;
+  --rule:rgba(42,124,120,.10);
+  --ink:#332e26;--ink-muted:#6b6255;--ink-faint:#a49a87;
+  --teal:#2a7c78;--teal-dark:#1f5f5c;--teal-lite:#bfe0dc;
+  --header-bg:#2e2a24;
+  --done:#34c95e;--late:#e0973a;--miss:#e0473a;--skip:#8c8577;
+  --gold:#d1a63a;--gold-dark:#a3801f;--gold-lite:#f0d78c;
+  --void:#8a3f37;
+  --font-ui:'IBM Plex Sans Hebrew',sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:100svh;overflow:hidden;display:flex;flex-direction:column;}
+
+.topbar{flex-shrink:0;background:var(--header-bg);padding:12px 16px 10px;}
+.topbar-row{display:flex;align-items:center;justify-content:space-between;}
+.title{font-size:17px;font-weight:700;color:#fff;}
+.subtitle{font-size:11px;color:var(--teal-lite);opacity:.9;margin-top:2px;}
+.subtitle.clickable{color:var(--gold-lite);cursor:pointer;text-decoration:underline;text-decoration-style:dotted;opacity:1;}
+.tabs{display:flex;gap:4px;margin-top:12px;}
+.tab{
+  flex:1;text-align:center;padding:10px 8px;font-size:13px;font-weight:700;
+  color:rgba(255,255,255,.55);border-bottom:2px solid transparent;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+}
+.tab.active{color:#fff;border-bottom-color:var(--gold);}
+.tab-badge{background:var(--miss);color:#fff;font-size:10px;font-weight:800;border-radius:9px;padding:1px 6px;font-family:var(--font-mono);}
+
+.content{flex:1;overflow-y:auto;padding:12px 14px 30px;}
+
+.summary-row{display:flex;gap:10px;margin-bottom:16px;}
+.summary-card{flex:1;background:var(--paper-hi);border:1px solid var(--paper-edge);border-radius:12px;padding:10px 6px;text-align:center;}
+.summary-ring-wrap{position:relative;width:48px;height:48px;margin:0 auto 6px;}
+.summary-ring{width:48px;height:48px;transform:rotate(-90deg);}
+.summary-ring-track{fill:none;stroke:var(--paper-edge);stroke-width:5;}
+.summary-ring-fill{fill:none;stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset .4s ease;}
+.summary-ring-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-weight:700;font-size:14px;color:var(--ink);}
+.summary-caption{font-size:10px;color:var(--ink-faint);font-weight:600;}
+
+.day-actions{display:flex;gap:8px;margin-bottom:14px;}
+.btn-void-day{
+  flex:1;padding:10px;border-radius:10px;border:1px solid rgba(138,63,55,.4);
+  background:rgba(138,63,55,.08);color:var(--void);font-size:12px;font-weight:700;
+  cursor:pointer;text-align:center;
+}
+.btn-void-day.active{background:var(--void);color:#fff;border-color:var(--void);}
+.btn-close-day{
+  flex:1;padding:10px;border-radius:10px;border:none;
+  background:var(--done);color:#fff;font-size:13px;font-weight:700;cursor:pointer;text-align:center;
+}
+.day-voided-banner{
+  background:rgba(138,63,55,.12);border:1px solid rgba(138,63,55,.4);border-radius:10px;
+  padding:10px 14px;margin-bottom:14px;text-align:center;color:var(--void);font-size:13px;font-weight:700;
+}
+.day-context-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:rgba(42,124,120,.12);border:1px solid rgba(42,124,120,.35);border-radius:10px;
+  padding:10px 14px;margin-bottom:14px;
+}
+.day-context-date{font-size:14px;font-weight:700;color:var(--teal);}
+.day-context-week{font-size:11px;font-weight:700;color:var(--ink-faint);}
+.day-back-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;}
+.day-back-pill{
+  display:inline-flex;align-items:center;gap:4px;padding:9px 16px;flex-shrink:0;
+  border-radius:10px;background:rgba(42,124,120,.12);border:1px solid rgba(42,124,120,.35);
+  color:var(--teal-dark);font-size:13px;font-weight:700;cursor:pointer;
+}
+.day-back-label{font-size:11px;font-weight:700;color:var(--ink-faint);text-align:left;}
+
+.section{margin-bottom:14px;border:1px solid var(--paper-edge);border-radius:10px;background:var(--paper-hi);overflow:hidden;}
+.section.voided{border-color:var(--void);opacity:.85;}
+.section-header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.week-section-header{display:flex;flex-direction:column;gap:6px;padding:10px 12px 9px;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.section-header-row{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.section-header-left{display:flex;align-items:center;gap:8px;}
+.block-ring-wrap{position:relative;width:28px;height:28px;flex-shrink:0;}
+.block-ring{width:28px;height:28px;transform:rotate(-90deg);}
+.block-ring-track{fill:none;stroke:var(--paper-edge);stroke-width:6;}
+.block-ring-seg{fill:none;stroke-width:6;transition:stroke .3s ease;}
+.section-title{font-size:14px;font-weight:700;color:var(--teal-dark);}
+.section.voided .section-title{color:var(--void);text-decoration:line-through;}
+.section-sub{font-family:var(--font-ui);font-size:10px;color:var(--ink-faint);}
+.section-meta{display:flex;align-items:center;gap:8px;}
+.section-count{font-family:var(--font-mono);font-size:11px;color:var(--ink-faint);}
+.void-block-link{font-size:11px;color:var(--void);text-decoration:underline;text-decoration-style:dotted;cursor:pointer;}
+.section-items{border-top:1px solid var(--paper-edge);overflow:hidden;max-height:0;transition:max-height .35s ease-in-out;}
+.bonus-section-body{border-top:1px solid var(--paper-edge);}
+.section-chevron{font-size:12px;color:var(--teal);flex-shrink:0;}
+.section-bar-row{display:flex;align-items:center;gap:8px;margin-top:8px;}
+.section-bar-label{font-family:var(--font-mono);font-size:12px;font-weight:700;min-width:44px;text-align:left;flex-shrink:0;}
+.section-bar-track{flex:1;height:5px;background:var(--paper-edge);border-radius:3px;overflow:hidden;position:relative;}
+.section-bar-fill{position:absolute;top:0;bottom:0;right:0;border-radius:3px;transition:width .3s ease;}
+
+.item{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid rgba(51,46,38,.06);}
+.item:last-child{border-bottom:none;}
+.item.done{background:rgba(52,201,94,.12);}
+.item.skip{background:rgba(140,133,119,.15);}
+.item.missed{background:rgba(224,71,58,.12);}
+.item.rejected{background:rgba(138,63,55,.14);}
+.status-dot{width:22px;height:22px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800;}
+.status-dot.done{background:var(--done);}
+.status-dot.skip{background:var(--skip);}
+.status-dot.missed{background:var(--miss);}
+.status-dot.pending{background:var(--paper-edge);}
+.status-dot.rejected{background:var(--void);}
+.item-body{flex:1;min-width:0;}
+.item-label{font-size:13px;color:var(--ink);line-height:1.3;}
+.item.skip .item-label{color:var(--skip);text-decoration:line-through;}
+.item.rejected .item-label{color:var(--void);text-decoration:line-through;}
+.item-time{font-size:10px;color:var(--ink-faint);font-family:var(--font-mono);margin-top:2px;}
+.item-late-row{display:flex;align-items:center;gap:8px;margin-top:4px;}
+.item-late-flag{font-size:10px;color:var(--late);font-weight:700;}
+.item-action-btn{font-size:10px;padding:3px 9px;border-radius:8px;border:1px solid;cursor:pointer;font-weight:700;}
+.btn-approve{color:var(--done);border-color:var(--done);background:rgba(52,201,94,.1);}
+.btn-restore{color:var(--teal);border-color:var(--teal);background:rgba(42,124,120,.08);}
+.item-reject-toggle{font-size:16px;color:var(--ink-faint);cursor:pointer;flex-shrink:0;padding:4px;}
+.item.rejected .item-reject-toggle{color:var(--void);}
+
+.queue-empty{text-align:center;padding:40px 20px;color:var(--ink-faint);}
+.queue-empty-emoji{font-size:36px;margin-bottom:10px;}
+.queue-day{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;
+  border:1px solid var(--paper-edge);border-radius:10px;background:var(--paper-hi);margin-bottom:10px;cursor:pointer;
+}
+.queue-day-left{display:flex;flex-direction:column;gap:1px;}
+.queue-day-date{font-size:14px;font-weight:700;color:var(--ink);}
+.queue-day-weekday{font-size:11px;color:var(--ink-faint);}
+.queue-day-right{display:flex;align-items:center;gap:10px;}
+.queue-day-right .history-day-stars{font-size:15px;font-weight:700;font-family:var(--font-mono);}
+.history-day-card{
+  padding:12px 16px;border-bottom:1px solid var(--paper-edge);cursor:pointer;
+}
+.history-day-card:last-child{border-bottom:none;}
+.history-day-main{display:grid;grid-template-columns:1fr 48px 64px 16px;column-gap:4px;align-items:center;}
+.history-day-stars-cell{overflow:hidden;}
+.history-day-stars{font-size:11px;color:var(--gold-dark);}
+.history-day-stars.has-detail{cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.history-day-toggle-cell{display:flex;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.history-day-toggle{font-size:12px;color:var(--teal);}
+.history-day-stars-wrap{overflow:hidden;max-height:0;transition:max-height .3s ease-in-out;}
+.history-day-stars-list{margin-top:8px;padding-top:8px;border-top:1px dashed var(--paper-edge);display:flex;flex-direction:column;gap:5px;}
+.history-star-row{display:flex;align-items:center;gap:8px;}
+.history-star-icons{flex:0 0 52px;display:flex;justify-content:flex-end;gap:1px;}
+.history-star-icons .star-icon{vertical-align:-2px;}
+.history-star-label{flex:1;font-size:11px;color:var(--gold-dark);text-align:right;line-height:1.4;}
+.history-star-neg{font-size:11px;color:var(--miss);white-space:nowrap;}
+.queue-pct{font-family:var(--font-mono);font-weight:700;font-size:15px;color:var(--teal-dark);}
+.queue-status{font-size:10px;padding:3px 8px;border-radius:8px;font-weight:700;}
+.queue-status.pending_review{background:rgba(224,151,58,.15);color:var(--late);}
+.queue-status.active{background:rgba(140,133,119,.15);color:var(--skip);}
+
+.day-accordion-item{border:1px solid var(--paper-edge);border-radius:10px;background:var(--paper-hi);margin-bottom:10px;overflow:hidden;}
+.day-accordion-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.day-accordion-header.open{background:rgba(42,124,120,.08);}
+.day-accordion-toggle{font-size:13px;color:var(--teal);flex-shrink:0;width:18px;text-align:center;}
+.day-accordion-body{padding:14px;border-top:1px solid var(--paper-edge);animation:accOpen .18s ease-out;}
+@keyframes accOpen{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
+
+.confirm-overlay{
+  position:fixed;inset:0;background:rgba(26,26,28,.55);display:flex;align-items:center;justify-content:center;
+  z-index:300;opacity:0;pointer-events:none;transition:opacity .2s ease;
+}
+.confirm-overlay.show{opacity:1;pointer-events:auto;}
+.confirm-card{background:var(--paper-hi);border-radius:14px;padding:22px;max-width:280px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35);}
+.confirm-title{font-size:15px;font-weight:700;margin-bottom:6px;}
+.confirm-sub{font-size:12px;color:var(--ink-faint);margin-bottom:16px;}
+.confirm-actions{display:flex;gap:8px;}
+.confirm-btn{flex:1;padding:10px;border-radius:9px;border:none;font-size:13px;font-weight:700;cursor:pointer;}
+.confirm-btn.cancel{background:var(--paper-edge);color:var(--ink);}
+.confirm-btn.danger{background:var(--void);color:#fff;}
+.confirm-btn.positive{background:var(--done);color:#fff;}
+.confirm-btn.neutral{background:var(--teal);color:#fff;}
+
+.mode-badge{padding:8px 14px 0;font-size:10px;color:var(--ink-faint);text-align:center;}
+.footer{
+  flex-shrink:0;text-align:center;padding:10px 12px;
+  font-family:var(--font-mono);font-size:9px;color:var(--ink-faint);
+  letter-spacing:.08em;text-transform:uppercase;border-top:1px solid var(--paper-edge);
+}
+@media(min-width:600px){
+  html{background:#1a1a1c;}
+  body{max-width:430px;margin:0 auto;border-left:2px solid var(--teal);border-right:2px solid var(--teal);box-shadow:0 0 60px rgba(0,0,0,.6);}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-row">
+    <div class="title">DayCheck · הורים</div>
+    <div class="subtitle" id="subtitleLabel">--</div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" id="tabToday">היום</div>
+    <div class="tab" id="tabQueue">לבדיקה <span class="tab-badge" id="queueBadge" style="display:none;">0</span></div>
+    <div class="tab" id="tabHistory">היסטוריה</div>
+  </div>
+</div>
+<div class="mode-badge" id="modeBadge"></div>
+
+<div class="content" id="content"></div>
+
+<div class="confirm-overlay" id="confirmOverlay"></div>
+
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.033</div>
+
+<script>
+/* ============================================================
+   CONFIG — same pattern as the kid app: fill in real values to
+   enable live Firebase sync. Falls back to localStorage, which
+   ONLY works for testing in the same browser as the kid used —
+   it does not sync across devices.
+   ============================================================ */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDGcJbXYEidn6urbh6HQULXmBAVBpcWqxU",
+  authDomain: "daycheck-kid.firebaseapp.com",
+  projectId: "daycheck-kid",
+  storageBucket: "daycheck-kid.firebasestorage.app",
+  messagingSenderId: "598515090687",
+  appId: "1:598515090687:web:dd24f9e4506e098194b8ca"
+};
+const HOUSEHOLD = new URLSearchParams(location.search).get('h') || 'home1';
+const KID       = new URLSearchParams(location.search).get('kid') || 'kid1';
+const KID_NAME  = new URLSearchParams(location.search).get('name') || 'הילד/ה';
+
+/* ============================================================
+   SHARED DEFINITIONS — duplicated from DayCheck_Yuvi.html.
+   If the kid's task list changes, this needs to change too.
+   ============================================================ */
+const BLOCKS = [
+  {id:'morning', label:'בוקר', sub:'עד היציאה לבי״ס', endH:8, endM:0},
+  {id:'noon',    label:'צהריים', sub:'עד 16:00', endH:16, endM:0},
+  {id:'afternoon', label:'אחה"צ', sub:'עד 19:30', endH:19, endM:30},
+  {id:'evening', label:'ערב', sub:'עד שעת שינה', endH:23, endM:59}
+];
+const TASKS = [
+  {id:'wake_up', block:'morning', label:'השכמה עצמאית'},
+  {id:'bathroom_am', block:'morning', label:'שירותים + לשטוף פנים'},
+  {id:'breakfast', block:'morning', label:'ארוחת בוקר'},
+  {id:'brush_am', block:'morning', label:'צחצוח שיניים'},
+  {id:'get_dressed', block:'morning', label:'להתלבש'},
+  {id:'comb_am', block:'morning', label:'להסתרק'},
+  {id:'bag_ready', block:'morning', label:'לוודא שהתיק לבי"ס מוכן (לוודא מערכת)'},
+  {id:'bag_food', block:'morning', label:'לשים אוכל ושתיה בתיק'},
+  {id:'tidy_am', block:'morning', label:'לסדר מיטה, שולחן עבודה ולוודא ארון סגור'},
+  {id:'clean_bathroom_am', block:'morning', label:'לוודא ניקיון מקלחת ושירותים'},
+  {id:'shoes_coat', block:'morning', label:'נעליים ; מעיל/קרם הגנה ; כובע'},
+  {id:'keys_bag', block:'morning', label:"לשים מפתחות בתיק"},
+  {id:'double_check', block:'morning', label:"דאבל צ'ק"},
+  {id:'leave_on_time', block:'morning', label:'לצאת להסעה בזמן (07:05) ולעדכן את אבאמא'},
+  {id:'keys_home', block:'noon', label:'לשים מפתחות במקום'},
+  {id:'wash_lunchbox', block:'noon', label:'לרוקן ולשטוף קופסת אוכל ובקבוק שתיה'},
+  {id:'bag_room', block:'noon', label:'לשים / לוודא שהתיק בחדר'},
+  {id:'pet_water', block:'noon', label:"למלא מים לג'ינג'ר"},
+  {id:'lunch', block:'noon', label:'לאכול צהריים (מנה עיקרית + תוספת)'},
+  {id:'dishwasher_noon', block:'noon', label:'להכניס כלים למדיח'},
+  {id:'homework', block:'afternoon', label:'הכנת שיעורים ומטלות לימודיות + סידור יומן'},
+  {id:'test_prep', block:'afternoon', label:'התכוננות למבחן (אם נדרש)'},
+  {id:'prep_tomorrow', block:'afternoon', label:'לסדר מערכת + לוודא הכנת כל השיעורים למחר'},
+  {id:'shake_bag', block:'afternoon', label:'לנער תיק (בחוץ) ולרוקן מלכלוך'},
+  {id:'activity', block:'afternoon', label:'חוגים'},
+  {id:'pet_food_pm', block:'evening', label:"לשים לג'ינג'ר אוכל ומים"},
+  {id:'shower', block:'evening', label:'מקלחת + להסתרק'},
+  {id:'brush_pm', block:'evening', label:'צחצוח שיניים'},
+  {id:'tidy_pm', block:'evening', label:'סידור חדר שינה (כביסה + בגדים מפוזרים)'},
+  {id:'clean_bathroom_pm', block:'evening', label:'לוודא ניקיון מקלחת ושירותים'},
+  {id:'keys_check', block:'evening', label:'לוודא שהמפתחות במקום'},
+  {id:'dinner', block:'evening', label:'ארוחת ערב (פחמימות, חלבון וירק)'},
+  {id:'clothes_tomorrow', block:'evening', label:'להכין בגדים ליום הלימודים הבא'},
+  {id:'sandwich', block:'evening', label:'בחירת כריך למחר'},
+  {id:'phone_charge', block:'evening', label:'לשים טלפון בעמדת טעינה בפינת אוכל'},
+  {id:'bedtime', block:'evening', label:'ללכת לישון בזמן'},
+];
+const BONUS_TASKS = [
+  {id:'laundry_fold', label:'קיפול וסידור כביסה', stars:2},
+  {id:'recycle_bottles', label:'פינוי בקבוקים למחזור', stars:2},
+  {id:'shoe_cabinet', label:'סידור ארון נעליים', stars:2},
+  {id:'hang_laundry', label:'לתלות כביסה', stars:1},
+  {id:'spread_laundry', label:'פיזור כביסה בחדרים', stars:1},
+  {id:'dishwasher_bonus', label:'סידור / ריקון מדיח', stars:1},
+  {id:'podcast_bonus', label:'בונוס השכלה / האזנה לפודקאסט מעניין', stars:1},
+  {id:'kitchen_tidy', label:'קיפול וסידור מטבח, אי ופינת אוכל', stars:1},
+  {id:'trash', label:'לזרוק אשפה', stars:1},
+  {id:'sandwiches_school', label:'הכנת כריכים לבי"ס', stars:1},
+  {id:'order_arrange', label:'לסדר משלוח', stars:0.5},
+  {id:'dog_bowls', label:"ניקוי קערות אוכל של ג'ינג'ר", stars:0.5},
+  {id:'note_positive', label:'תרומה חיובית מבית ספר', stars:3},
+  {id:'note_negative', label:'תרומה שלילית מבית ספר', stars:-6},
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+function localDateStr(d){
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function dateFromKey(key){
+  const [y,m,d] = key.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+const todayKey = localDateStr(new Date());
+function weekKeyFor(dateKey){
+  const d = dateFromKey(dateKey);
+  const sunday = new Date(d);
+  sunday.setDate(d.getDate() - d.getDay());
+  return localDateStr(sunday);
+}
+const WEEKLY_STAR_GOAL = 15;
+// Same convention as the kid app — continuity with the paper/Excel
+// version, not a calendar week number.
+const PRIOR_WEEKS = 20;
+const APP_START_WEEK_KEY = '2026-07-05'; // Sunday of the first week using the app
+function weeksSinceAppStart(dateKey){
+  const diffDays = Math.round((dateFromKey(weekKeyFor(dateKey)) - dateFromKey(APP_START_WEEK_KEY)) / (1000*60*60*24));
+  return Math.max(1, Math.floor(diffDays/7) + 1);
+}
+
+let activeTab = 'today';        // 'today' | 'queue' | 'history'
+let viewingDate = todayKey;     // which date's detail is currently loaded
+let currentDayData = {};        // loaded doc for viewingDate
+let weeklyStars = 0;            // running total for viewingDate's week
+let queueDays = [];             // [{date, dayOfWeek, pct, dayStatus}]
+let historyDays = [];           // same shape, but every day regardless of status
+let expandedDate = null;        // date currently expanded inline within the queue list, or null
+let historyDrillDate = null;    // date currently drilled into from the history list (full-screen, not inline — history nests inside week groups, so inline expansion there got too tall)
+let subtitleClickHandler = null;
+function setSubtitle(text, clickHandler){
+  const el = document.getElementById('subtitleLabel');
+  el.textContent = text;
+  if(subtitleClickHandler){ el.removeEventListener('click', subtitleClickHandler); subtitleClickHandler = null; }
+  if(clickHandler){
+    el.classList.add('clickable');
+    subtitleClickHandler = clickHandler;
+    el.addEventListener('click', subtitleClickHandler);
+  } else {
+    el.classList.remove('clickable');
+  }
+}
+// Matches the kid app: the header always shows today's actual date,
+// regardless of which tab is active — the tab itself already says
+// "לבדיקה"/"היסטoריה", so restating that in the subtitle was redundant
+// and inconsistent with the kid app, which never does this.
+function todayDateSubtitle(){
+  return `${KID_NAME} · ${dateLabel(todayKey)} · [שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(todayKey)}]`;
+}
+let expandedBlocks = new Set(); // collapsed by default everywhere now — each entry point sets this before loadDay()
+let usingFirebase = false;
+let db = null;
+let dayUnsub = null;
+let weeklyUnsub = null;
+
+function blockOf(id){ return BLOCKS.find(b=>b.id===id); }
+function tasksForDate(dateKey){
+  const dow = dateFromKey(dateKey).getDay();
+  return TASKS.filter(t => !t.days || t.days.includes(dow));
+}
+
+/* ============================================================
+   SCORING — void is punitive: a voided block/day forces its done
+   tasks to stop counting as done (denominator unchanged), it does
+   not neutrally erase them. Skip is always excluded from the
+   denominator regardless of void, since void targets dishonest
+   completions, not tasks that legitimately didn't apply.
+   ============================================================ */
+function computeDayStats(dayData, tasks){
+  const overrides = dayData.taskOverrides || {};
+  const blockVoids = dayData.blockVoids || {};
+  const dayVoided = !!dayData.dayVoided;
+  const state = dayData.tasks || {};
+  let doneCount=0, denomCount=0;
+  const perBlock = {};
+  BLOCKS.forEach(b=>perBlock[b.id]={done:0,denom:0,voided:!!blockVoids[b.id]});
+  tasks.forEach(t=>{
+    const s = state[t.id];
+    if(s && s.status==='skip') return;
+    denomCount++;
+    perBlock[t.block].denom++;
+    const rejected = overrides[t.id] === 'rejected';
+    const blockVoided = !!blockVoids[t.block];
+    const countsAsDone = s && s.status==='done' && !rejected && !blockVoided && !dayVoided;
+    if(countsAsDone){ doneCount++; perBlock[t.block].done++; }
+  });
+  const pct = denomCount ? Math.round(doneCount/denomCount*100) : 0;
+  return {pct, doneCount, denomCount, perBlock, dayVoided};
+}
+function starsEarnedFor(dayData){
+  const bonus = dayData.bonus || {};
+  return BONUS_TASKS.reduce((sum,b)=> sum + (bonus[b.id] && bonus[b.id].earned ? b.stars : 0), 0);
+}
+function earnedBonusItemsFor(dayData){
+  const bonus = dayData.bonus || {};
+  return BONUS_TASKS.filter(b => bonus[b.id] && bonus[b.id].earned);
+}
+// Same vector star icons as the kid app uses — negative values (the
+// school "negative note" item) fall back to plain text since there's
+// no sensible way to render a negative count of star icons.
+const STAR_PATH = "M12 2.5l2.6 5.62 6.15.9-4.45 4.37 1.05 6.14L12 16.6l-5.35 2.93 1.05-6.14L3.25 9.02l6.15-.9L12 2.5z";
+function starSVG(kind){ // 'full' | 'half' | 'empty'
+  const paleFill = `<path d="${STAR_PATH}" fill="rgba(209,166,58,.28)"/>`;
+  const fullFill = `<path d="${STAR_PATH}" fill="#d1a63a"/>`;
+  const halfFill = `<defs><clipPath id="halfStarClipP"><rect x="12" y="0" width="12" height="24"/></clipPath></defs><path d="${STAR_PATH}" fill="#d1a63a" clip-path="url(#halfStarClipP)"/>`;
+  const inner = kind==='full' ? fullFill : kind==='half' ? (paleFill+halfFill) : paleFill;
+  return `<svg class="star-icon" viewBox="0 0 24 24" width="16" height="16">${inner}</svg>`;
+}
+function starIconsForItem(n){
+  if(n < 0) return `<span class="history-star-neg">${n}⭐</span>`;
+  const full = Math.floor(n);
+  const hasHalf = n % 1 !== 0;
+  const icons = starSVG('full').repeat(full) + (hasHalf ? starSVG('half') : '');
+  return icons || starSVG('empty');
+}
+function formatTime(iso){
+  const d = new Date(iso);
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+
+/* ============================================================
+   PERSISTENCE — mirrors the kid app's dual-mode pattern.
+   Local mode reads the SAME localStorage keys the kid app writes,
+   so it only works when opened in the same browser as the kid used.
+   ============================================================ */
+function dayLocalKey(dateKey){ return `checklist_${HOUSEHOLD}_${KID}_${dateKey}`; }
+
+function loadDayLocal(dateKey){
+  const raw = localStorage.getItem(dayLocalKey(dateKey));
+  if(!raw) return {tasks:{}, bonus:{}};
+  try{
+    const parsed = JSON.parse(raw);
+    return {tasks: parsed.tasks||{}, bonus: parsed.bonus||{}};
+  }catch(e){ return {tasks:{}, bonus:{}}; }
+}
+
+// Overrides (taskOverrides, blockVoids, dayVoided, dayStatus)
+// are stored separately from the kid's own tasks/bonus blob, so a parent
+// write never clobbers what the kid is actively editing.
+function overridesLocalKey(dateKey){ return `parentoverrides_${HOUSEHOLD}_${KID}_${dateKey}`; }
+function loadOverridesLocal(dateKey){
+  const raw = localStorage.getItem(overridesLocalKey(dateKey));
+  if(!raw) return {};
+  try{ return JSON.parse(raw); }catch(e){ return {}; }
+}
+function saveOverridesLocal(dateKey, overrides){
+  localStorage.setItem(overridesLocalKey(dateKey), JSON.stringify(overrides));
+}
+
+let firestoreDayRef=null, firestoreOverridesRef=null;
+
+function loadDay(dateKey){
+  loadWeeklyStars(dateKey);
+  if(usingFirebase){
+    if(dayUnsub) dayUnsub();
+    const dayRef = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID).collection('days').doc(dateKey);
+    const overridesRef = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID).collection('dayOverrides').doc(dateKey);
+    firestoreDayRef = dayRef; firestoreOverridesRef = overridesRef;
+    let base = {tasks:{}, bonus:{}}, overrides = {};
+    const merge = ()=>{ currentDayData = {...base, ...overrides}; if(viewingDate===dateKey) renderContent(); };
+    dayUnsub = dayRef.onSnapshot(doc=>{ base = doc.exists ? doc.data() : {tasks:{},bonus:{}}; merge(); });
+    overridesRef.onSnapshot(doc=>{ overrides = doc.exists ? doc.data() : {}; merge(); });
+  } else {
+    const base = loadDayLocal(dateKey);
+    const overrides = loadOverridesLocal(dateKey);
+    currentDayData = {...base, ...overrides};
+    renderContent();
+  }
+}
+
+function weeklyLocalKey(weekKey){ return `weekstars_${HOUSEHOLD}_${KID}_${weekKey}`; }
+function loadWeeklyStars(dateKey){
+  const wk = weekKeyFor(dateKey);
+  if(usingFirebase){
+    if(weeklyUnsub) weeklyUnsub();
+    const ref = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID).collection('weeks').doc(wk);
+    weeklyUnsub = ref.onSnapshot(doc=>{
+      weeklyStars = doc.exists ? (doc.data().stars || 0) : 0;
+      if(weekKeyFor(viewingDate) === wk) renderContent();
+    });
+  } else {
+    const raw = localStorage.getItem(weeklyLocalKey(wk));
+    weeklyStars = raw ? parseFloat(raw) : 0;
+  }
+}
+
+function saveOverride(patch){
+  const dateKey = viewingDate;
+  const current = loadOverridesLocal(dateKey);
+  const merged = {...current, ...patch, updatedAt: new Date().toISOString()};
+  if(usingFirebase && firestoreOverridesRef){
+    firestoreOverridesRef.set(merged, {merge:true}).catch(err=>console.error('override write failed', err));
+  } else {
+    saveOverridesLocal(dateKey, merged);
+    currentDayData = {...currentDayData, ...merged};
+    renderContent();
+  }
+}
+
+/* Queue: scan the last 14 days, keep any that aren't today and aren't closed */
+function loadQueue(){
+  const days = [];
+  for(let i=1;i<=14;i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days.push(localDateStr(d));
+  }
+  if(usingFirebase){
+    const coll = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID);
+    Promise.all(days.map(dateKey=>
+      Promise.all([
+        coll.collection('days').doc(dateKey).get(),
+        coll.collection('dayOverrides').doc(dateKey).get()
+      ]).then(([dayDoc, ovDoc])=>{
+        if(!dayDoc.exists) return null;
+        const base = dayDoc.data();
+        const overrides = ovDoc.exists ? ovDoc.data() : {};
+        if(overrides.dayStatus === 'closed') return null;
+        const tasks = tasksForDate(dateKey);
+        const merged = {...base, ...overrides};
+        const stats = computeDayStats(merged, tasks);
+        return {date:dateKey, pct:stats.pct, stars:starsEarnedFor(merged), dayStatus: base.dayStatus||'active'};
+      })
+    )).then(results=>{
+      queueDays = results.filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
+      updateQueueBadge();
+      if(activeTab==='queue') renderContent();
+    });
+  } else {
+    queueDays = days.map(dateKey=>{
+      const raw = localStorage.getItem(dayLocalKey(dateKey));
+      if(!raw) return null;
+      const overrides = loadOverridesLocal(dateKey);
+      if(overrides.dayStatus === 'closed') return null;
+      let base; try{ base = JSON.parse(raw); }catch(e){ return null; }
+      const tasks = tasksForDate(dateKey);
+      const merged = {...base, ...overrides};
+      const stats = computeDayStats(merged, tasks);
+      return {date:dateKey, pct:stats.pct, stars:starsEarnedFor(merged), dayStatus: base.dayStatus||'active'};
+    }).filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
+    updateQueueBadge();
+    if(activeTab==='queue') renderContent();
+  }
+}
+function updateQueueBadge(){
+  const badge = document.getElementById('queueBadge');
+  if(queueDays.length){ badge.style.display='inline-block'; badge.textContent = queueDays.length; }
+  else { badge.style.display='none'; }
+}
+
+// Same shape as loadQueue, but the reverse filter — queue is "needs
+// review" (not yet closed), history is "already reviewed" (closed).
+// A day moves from queue to history the moment a parent closes it;
+// it's never in both, and never in neither once it's not today.
+function loadHistory(){
+  const days = [];
+  for(let i=1;i<=60;i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days.push(localDateStr(d));
+  }
+  if(usingFirebase){
+    const coll = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID);
+    Promise.all(days.map(dateKey=>
+      Promise.all([
+        coll.collection('days').doc(dateKey).get(),
+        coll.collection('dayOverrides').doc(dateKey).get()
+      ]).then(([dayDoc, ovDoc])=>{
+        if(!dayDoc.exists) return null;
+        const base = dayDoc.data();
+        const overrides = ovDoc.exists ? ovDoc.data() : {};
+        if(overrides.dayStatus !== 'closed') return null;
+        const merged = {...base, ...overrides};
+        const tasks = tasksForDate(dateKey);
+        const stats = computeDayStats(merged, tasks);
+        return {date:dateKey, weekKey:weekKeyFor(dateKey), pct:stats.pct, done:stats.doneCount, denom:stats.denomCount, stars:starsEarnedFor(merged), starItems:earnedBonusItemsFor(merged), dayVoided: stats.dayVoided};
+      })
+    )).then(results=>{
+      historyDays = results.filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
+      if(activeTab==='history') renderContent();
+    });
+  } else {
+    historyDays = days.map(dateKey=>{
+      const raw = localStorage.getItem(dayLocalKey(dateKey));
+      if(!raw) return null;
+      const overrides = loadOverridesLocal(dateKey);
+      if(overrides.dayStatus !== 'closed') return null;
+      let base; try{ base = JSON.parse(raw); }catch(e){ return null; }
+      const merged = {...base, ...overrides};
+      const tasks = tasksForDate(dateKey);
+      const stats = computeDayStats(merged, tasks);
+      return {date:dateKey, weekKey:weekKeyFor(dateKey), pct:stats.pct, done:stats.doneCount, denom:stats.denomCount, stars:starsEarnedFor(merged), starItems:earnedBonusItemsFor(merged), dayVoided: stats.dayVoided};
+    }).filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
+    if(activeTab==='history') renderContent();
+  }
+}
+
+/* ============================================================
+   ACTIONS
+   ============================================================ */
+function toggleTaskReject(taskId){
+  const overrides = {...(currentDayData.taskOverrides||{})};
+  if(overrides[taskId]==='rejected') delete overrides[taskId];
+  else overrides[taskId] = 'rejected';
+  saveOverride({taskOverrides: overrides});
+}
+function approveLate(taskId){
+  const overrides = {...(currentDayData.taskOverrides||{})};
+  overrides[taskId] = 'approved';
+  saveOverride({taskOverrides: overrides});
+}
+
+function animateBlockClose(blockId, after){
+  const el = document.querySelector(`[data-block-items="${blockId}"]`);
+  if(!el){ if(after) after(); return; }
+  el.style.maxHeight = el.scrollHeight + 'px';
+  requestAnimationFrame(()=>{
+    el.style.maxHeight = '0px';
+    setTimeout(()=>{ if(after) after(); }, 360);
+  });
+}
+// Same idea as the kid app's per-block ring — one arc segment per task,
+// colored by status. A rejected "done" task counts visually as a miss,
+// matching how its status-dot already renders in the item row below.
+function buildBlockRingSVG(items, dayData){
+  const r = 13, circumference = 2 * Math.PI * r;
+  const n = items.length || 1;
+  const segLen = circumference / n;
+  const gap = segLen * 0.14;
+  const arcLen = Math.max(0, segLen - gap);
+  let cumulative = 0;
+  let segsHtml = '';
+  items.forEach(t=>{
+    const s = (dayData.tasks||{})[t.id];
+    const rejected = (dayData.taskOverrides||{})[t.id] === 'rejected';
+    const status = s ? s.status : null;
+    const color = !status ? 'var(--paper-edge)' :
+      rejected ? 'var(--miss)' :
+      status==='done' ? 'var(--done)' :
+      status==='missed' ? 'var(--miss)' :
+      status==='skip' ? 'var(--skip)' : 'var(--paper-edge)';
+    const dashOffset = -(cumulative + gap/2);
+    segsHtml += `<circle class="block-ring-seg" cx="16" cy="16" r="${r}" style="stroke:${color};stroke-dasharray:${arcLen} ${circumference-arcLen};stroke-dashoffset:${dashOffset}"></circle>`;
+    cumulative += segLen;
+  });
+  return `
+    <div class="block-ring-wrap">
+      <svg class="block-ring" viewBox="0 0 32 32">
+        <circle class="block-ring-track" cx="16" cy="16" r="${r}"></circle>
+        ${segsHtml}
+      </svg>
+    </div>`;
+}
+function animateBlockOpen(blockId){
+  requestAnimationFrame(()=>{
+    const el = document.querySelector(`[data-block-items="${blockId}"]`);
+    if(!el) return;
+    const target = el.scrollHeight;
+    requestAnimationFrame(()=>{ el.style.maxHeight = target + 'px'; });
+  });
+}
+function toggleParentBlock(blockId){
+  if(expandedBlocks.has(blockId)){
+    animateBlockClose(blockId, ()=>{
+      expandedBlocks.delete(blockId);
+      renderContent();
+    });
+  } else {
+    renderContent();
+    expandedBlocks.add(blockId);
+    animateBlockOpen(blockId);
+  }
+}
+
+function toggleBlockVoid(blockId){
+  const voids = {...(currentDayData.blockVoids||{})};
+  if(voids[blockId]) delete voids[blockId]; else voids[blockId] = true;
+  saveOverride({blockVoids: voids});
+}
+function confirmVoidDay(){
+  const willVoid = !currentDayData.dayVoided;
+  showConfirm(
+    willVoid ? 'לבטל את היום כולו?' : 'לשחזר את היום?',
+    willVoid ? 'כל המשימות שסומנו כבוצעו לא ייספרו היום.' : 'היום יחזור להיספר כרגיל.',
+    ()=>{ saveOverride({dayVoided: willVoid}); setTimeout(loadHistory, 150); },
+    willVoid ? 'danger' : 'positive'
+  );
+}
+function closeDay(){
+  showConfirm('לסגור את היום?', 'היום ייעלם מרשימת הבדיקה.', ()=>{
+    saveOverride({dayStatus:'closed'});
+    setTimeout(()=>{ loadQueue(); loadHistory(); collapseDayView(); }, 150);
+  }, 'positive');
+}
+function reopenForReview(){
+  showConfirm('להחזיר יום זה ל"לבדיקה"?', 'היום ייעלם מההיסטוריה ויחזור להופיע ברשימת הימים הממתינים לבדיקה.', ()=>{
+    saveOverride({dayStatus:'pending_review'});
+    setTimeout(()=>{ loadQueue(); loadHistory(); collapseDayView(); }, 150);
+  }, 'neutral');
+}
+
+// tone controls the confirm button's color: 'danger' (red, default — for
+// genuinely destructive actions like voiding), 'positive' (green — for
+// closing/restoring), 'neutral' (teal — for everything else).
+function showConfirm(title, sub, onConfirm, tone){
+  const overlay = document.getElementById('confirmOverlay');
+  overlay.innerHTML = `
+    <div class="confirm-card">
+      <div class="confirm-title">${title}</div>
+      <div class="confirm-sub">${sub}</div>
+      <div class="confirm-actions">
+        <button class="confirm-btn cancel" type="button">ביטול</button>
+        <button class="confirm-btn ${tone || 'danger'}" type="button">אישור</button>
+      </div>
+    </div>`;
+  overlay.classList.add('show');
+  overlay.querySelector('.cancel').addEventListener('click', ()=>overlay.classList.remove('show'));
+  overlay.querySelector('.confirm-actions .' + (tone || 'danger')).addEventListener('click', ()=>{ overlay.classList.remove('show'); onConfirm(); });
+}
+
+function goToQueue(){
+  activeTab = 'queue';
+  expandedDate = null;
+  historyDrillDate = null;
+  document.getElementById('tabToday').classList.remove('active');
+  document.getElementById('tabHistory').classList.remove('active');
+  document.getElementById('tabQueue').classList.add('active');
+  renderContent();
+}
+function goToHistory(){
+  activeTab = 'history';
+  expandedDate = null;
+  historyDrillDate = null;
+  document.getElementById('tabToday').classList.remove('active');
+  document.getElementById('tabQueue').classList.remove('active');
+  document.getElementById('tabHistory').classList.add('active');
+  renderContent();
+}
+function goToToday(){
+  activeTab = 'today';
+  expandedDate = null;
+  historyDrillDate = null;
+  viewingDate = todayKey;
+  document.getElementById('tabQueue').classList.remove('active');
+  document.getElementById('tabHistory').classList.remove('active');
+  document.getElementById('tabToday').classList.add('active');
+  expandedBlocks = new Set(); // today: collapsed by default too now, matching queue/history — ring + count per phase, tap to drill in
+  loadDay(todayKey);
+}
+// Queue stays an inline accordion (single flat list, one nesting level).
+// History nests days inside week groups already, so expanding a day
+// inline there stacked two accordions and made the page too tall —
+// history drills into a real full-screen day view instead, with a
+// back pill and the היסטוריה tab staying visibly active throughout.
+function toggleDayExpand(dateKey){
+  if(expandedDate === dateKey){
+    expandedDate = null;
+    renderContent();
+    return;
+  }
+  expandedDate = dateKey;
+  viewingDate = dateKey;
+  expandedBlocks = new Set(); // queue: collapsed by default, same as history — ring + count per phase, tap to drill into a phase
+  loadDay(dateKey); // loadDay populates currentDayData and calls renderContent() once ready
+}
+function openHistoryDay(dateKey){
+  historyDrillDate = dateKey;
+  viewingDate = dateKey;
+  expandedBlocks = new Set(); // history: already reviewed/closed — collapsed by default, just the per-phase ring + bonus stars
+  loadDay(dateKey);
+}
+function closeHistoryDay(){
+  historyDrillDate = null;
+  renderContent();
+}
+function collapseDayView(){
+  expandedDate = null;
+  historyDrillDate = null;
+  renderContent();
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function ringSVG(pct, colorVar, id, customLabel){
+  const r = 25, c = 2*Math.PI*r;
+  const offset = c * (1 - Math.min(100,pct)/100);
+  const label = customLabel !== undefined ? customLabel : pct+'%';
+  return `
+    <div class="summary-ring-wrap">
+      <svg class="summary-ring" viewBox="0 0 60 60">
+        <circle class="summary-ring-track" cx="30" cy="30" r="${r}"></circle>
+        <circle class="summary-ring-fill" cx="30" cy="30" r="${r}" style="stroke:var(${colorVar});stroke-dasharray:${c};stroke-dashoffset:${offset}"></circle>
+      </svg>
+      <div class="summary-ring-label">${label}</div>
+    </div>`;
+}
+
+function dateLabel(dateKey){
+  const d = dateFromKey(dateKey);
+  return d.toLocaleDateString('he-IL', {weekday:'long', day:'numeric', month:'numeric'});
+}
+
+function renderContent(){
+  const content = document.getElementById('content');
+  if(activeTab === 'queue'){ renderQueueList(content); }
+  else if(activeTab === 'history'){
+    if(historyDrillDate){ renderHistoryDayDetail(content); }
+    else { renderHistoryList(content); }
+  }
+  else { setSubtitle(todayDateSubtitle()); renderDayDetail(content, {standalone:true}); }
+}
+
+function renderQueueList(content){
+  setSubtitle(todayDateSubtitle());
+  content.innerHTML = '';
+  if(!queueDays.length){
+    content.innerHTML = `<div class="queue-empty"><div class="queue-empty-emoji">🎉</div>הכל בדוק! אין ימים שממתינים לבדיקה.</div>`;
+    return;
+  }
+  // the expanded day (if any) floats to the top of the list, same idea
+  // as the history week accordion — no separate screen to navigate to.
+  const days = queueDays.slice();
+  if(expandedDate){
+    const idx = days.findIndex(d=>d.date===expandedDate);
+    if(idx > 0){ days.unshift(days.splice(idx,1)[0]); }
+  }
+  days.forEach(qd=>{
+    const isOpen = qd.date === expandedDate;
+    const item = document.createElement('div');
+    item.className = 'day-accordion-item';
+    const d = dateFromKey(qd.date);
+    const header = document.createElement('div');
+    header.className = 'day-accordion-header' + (isOpen ? ' open' : '');
+    header.innerHTML = `
+      <div class="queue-day-left">
+        <div class="queue-day-date">${d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}</div>
+        <div class="queue-day-weekday">${d.toLocaleDateString('he-IL',{weekday:'long'})}</div>
+      </div>
+      <div class="queue-day-right">
+        ${qd.stars ? `<div class="history-day-stars">⭐ ${qd.stars}</div>` : ''}
+        <div class="queue-pct">${qd.pct}%</div>
+        <div class="queue-status ${qd.dayStatus}">${qd.dayStatus==='pending_review' ? 'ממתין' : 'בתהליך'}</div>
+        <div class="day-accordion-toggle">${isOpen ? '✕' : '‹'}</div>
+      </div>`;
+    header.addEventListener('click', ()=>toggleDayExpand(qd.date));
+    item.appendChild(header);
+    if(isOpen){
+      const body = document.createElement('div');
+      body.className = 'day-accordion-body';
+      renderDayDetail(body, {standalone:false, showCtxBanner:false});
+      item.appendChild(body);
+    }
+    content.appendChild(item);
+  });
+}
+
+let expandedHistoryWeeks = new Set();
+let expandedHistoryStars = new Set(); // dates whose star-detail breakdown is expanded (collapsed by default)
+let historyDefaultOpened = false;
+function groupHistoryByWeek(rows){
+  const weeks = new Map();
+  rows.forEach(r=>{
+    if(!weeks.has(r.weekKey)) weeks.set(r.weekKey, {weekKey:r.weekKey, days:[], done:0, denom:0, stars:0});
+    const w = weeks.get(r.weekKey);
+    w.days.push(r);
+    w.done += r.done;
+    w.denom += r.denom;
+    w.stars += r.stars;
+  });
+  return [...weeks.values()]
+    .map(w=>({...w, days: [...w.days].sort((a,b)=>a.date.localeCompare(b.date)), pct: w.denom ? Math.round(w.done/w.denom*100) : 0}))
+    .sort((a,b)=> b.weekKey.localeCompare(a.weekKey));
+}
+
+function renderHistoryList(content){
+  setSubtitle(todayDateSubtitle());
+  content.innerHTML = '';
+  if(!historyDays.length){
+    content.innerHTML = `<div class="queue-empty"><div class="queue-empty-emoji">📅</div>עדיין אין ימים בהיסטוריה.</div>`;
+    return;
+  }
+  const weeks = groupHistoryByWeek(historyDays);
+  if(!historyDefaultOpened && weeks.length){ expandedHistoryWeeks.add(weeks[0].weekKey); historyDefaultOpened = true; }
+  weeks.forEach(w=>{
+    const isOpen = expandedHistoryWeeks.has(w.weekKey);
+    const wStart = dateFromKey(w.weekKey);
+    const wEnd = new Date(wStart); wEnd.setDate(wStart.getDate()+6);
+    const rangeStr = `${wStart.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}–${wEnd.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}`;
+
+    const section = document.createElement('div');
+    section.className = 'section';
+    const header = document.createElement('div');
+    header.className = 'week-section-header';
+    header.innerHTML = `
+      <div class="section-header-row">
+        <div class="section-header-left">
+          <div class="section-title">שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(w.days[0].date)}</div>
+          <div class="section-sub">${rangeStr}</div>
+        </div>
+        <div class="section-meta">
+          <div class="section-count">${w.done}/${w.denom}</div>
+          <div class="section-chevron">${isOpen ? '▾' : '◂'}</div>
+        </div>
+      </div>
+      <div class="section-bar-row">
+        <div class="section-bar-track"><div class="section-bar-fill" style="width:${w.pct}%;background:var(--teal);"></div></div>
+        <span class="section-bar-label" style="color:var(--teal-dark);">${w.pct}%</span>
+      </div>
+      <div class="section-bar-row">
+        <div class="section-bar-track"><div class="section-bar-fill" style="width:${Math.max(0, Math.min(100, Math.round(w.stars/WEEKLY_STAR_GOAL*100)))}%;background:var(--gold);"></div></div>
+        <span class="section-bar-label" style="color:var(--gold-dark);">⭐ ${w.stars}</span>
+      </div>`;
+    header.addEventListener('click', ()=>{
+      if(expandedHistoryWeeks.has(w.weekKey)) expandedHistoryWeeks.delete(w.weekKey);
+      else expandedHistoryWeeks.add(w.weekKey);
+      renderHistoryList(content);
+    });
+    section.appendChild(header);
+
+    const itemsWrap = document.createElement('div');
+    itemsWrap.className = 'section-items';
+    w.days.forEach(hd=>{
+      const row = document.createElement('div');
+      row.className = 'history-day-card';
+      const d = dateFromKey(hd.date);
+      const voidedTag = hd.dayVoided ? ' ⚠' : '';
+      const hasStars = hd.starItems && hd.starItems.length;
+      const starsOpen = hasStars && expandedHistoryStars.has(hd.date);
+      row.innerHTML = `
+        <div class="history-day-main">
+          <div class="queue-day-left">
+            <div class="queue-day-date">${d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}</div>
+            <div class="queue-day-weekday">${d.toLocaleDateString('he-IL',{weekday:'long'})}</div>
+          </div>
+          <div class="queue-pct">${hd.pct}%${voidedTag}</div>
+          <div class="history-day-stars-cell">${hd.stars ? `<div class="history-day-stars${hasStars ? ' has-detail' : ''}">⭐ ${hd.stars}</div>` : ''}</div>
+          <div class="history-day-toggle-cell">${hasStars ? `<div class="history-day-toggle">${starsOpen ? '▾' : '◂'}</div>` : ''}</div>
+        </div>`;
+      if(hasStars){
+        const starsWrap = document.createElement('div');
+        starsWrap.className = 'history-day-stars-wrap';
+        starsWrap.innerHTML = `<div class="history-day-stars-list">${hd.starItems.map(b=>`<div class="history-star-row"><div class="history-star-icons">${starIconsForItem(b.stars)}</div><div class="history-star-label">${b.label}</div></div>`).join('')}</div>`;
+        starsWrap.style.maxHeight = starsOpen ? 'none' : '0px';
+        row.appendChild(starsWrap);
+        const toggleStars = (e)=>{
+          e.stopPropagation();
+          if(expandedHistoryStars.has(hd.date)) expandedHistoryStars.delete(hd.date);
+          else expandedHistoryStars.add(hd.date);
+          renderContent();
+        };
+        row.querySelector('.history-day-stars').addEventListener('click', toggleStars);
+        row.querySelector('.history-day-toggle-cell').addEventListener('click', toggleStars);
+      }
+      row.addEventListener('click', ()=>openHistoryDay(hd.date));
+      itemsWrap.appendChild(row);
+    });
+    section.appendChild(itemsWrap);
+    content.appendChild(section);
+    itemsWrap.style.maxHeight = isOpen ? 'none' : '0px';
+  });
+}
+
+function renderHistoryDayDetail(content){
+  content.innerHTML = '';
+  setSubtitle(todayDateSubtitle());
+  const backRow = document.createElement('div');
+  backRow.className = 'day-back-row';
+  const backPill = document.createElement('div');
+  backPill.className = 'day-back-pill';
+  backPill.innerHTML = '‹ חזרה להיסטוריה';
+  backPill.addEventListener('click', closeHistoryDay);
+  const backLabel = document.createElement('div');
+  backLabel.className = 'day-back-label';
+  backLabel.innerHTML = `📅 ${dateLabel(historyDrillDate)} · שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(historyDrillDate)}`;
+  backRow.appendChild(backPill);
+  backRow.appendChild(backLabel);
+  content.appendChild(backRow);
+  renderDayDetail(content, {standalone:false, showCtxBanner:false});
+}
+
+function renderDayDetail(content, opts){
+  const standalone = !opts || opts.standalone;
+  const showCtxBanner = !opts || opts.showCtxBanner !== false;
+  const tasks = tasksForDate(viewingDate);
+  const stats = computeDayStats(currentDayData, tasks);
+  const starsToday = starsEarnedFor(currentDayData);
+  const isToday = viewingDate === todayKey;
+
+  if(standalone) content.innerHTML = '';
+
+  if(!isToday && showCtxBanner){
+    const ctxBanner = document.createElement('div');
+    ctxBanner.className = 'day-context-banner';
+    ctxBanner.innerHTML = `
+      <span class="day-context-date">📅 ${dateLabel(viewingDate)}</span>
+      <span class="day-context-week">שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(viewingDate)}</span>`;
+    content.appendChild(ctxBanner);
+  }
+
+  // summary row
+  const summary = document.createElement('div');
+  summary.className = 'summary-row';
+  summary.innerHTML = `
+    <div class="summary-card">
+      ${ringSVG(stats.pct, '--done', 'dayRing')}
+      <div class="summary-caption">השלמה</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-ring-wrap" style="display:flex;align-items:center;justify-content:center;">
+        <div style="font-family:var(--font-mono);font-size:20px;font-weight:700;color:var(--gold-dark);">⭐ ${starsToday}</div>
+      </div>
+      <div class="summary-caption">היום</div>
+    </div>
+    <div class="summary-card">
+      ${ringSVG(Math.min(100, Math.round(weeklyStars/WEEKLY_STAR_GOAL*100)), '--gold', 'weekRing', weeklyStars)}
+      <div class="summary-caption">${weeklyStars}/${WEEKLY_STAR_GOAL} השבוע</div>
+    </div>`;
+  content.appendChild(summary);
+
+  if(stats.dayVoided){
+    const banner = document.createElement('div');
+    banner.className = 'day-voided-banner';
+    banner.textContent = '⚠ היום סומן כמבוטל — אחוז ההשלמה לא נספר';
+    content.appendChild(banner);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'day-actions';
+  const voidBtn = document.createElement('div');
+  voidBtn.className = 'btn-void-day' + (stats.dayVoided ? ' active' : '');
+  voidBtn.textContent = stats.dayVoided ? 'שחזר יום' : 'בטל את היום';
+  voidBtn.addEventListener('click', confirmVoidDay);
+  actions.appendChild(voidBtn);
+  if(!isToday){
+    if(currentDayData.dayStatus === 'closed'){
+      const reopenBtn = document.createElement('div');
+      reopenBtn.className = 'btn-close-day';
+      reopenBtn.textContent = 'החזר ל"לבדיקה"';
+      reopenBtn.addEventListener('click', reopenForReview);
+      actions.appendChild(reopenBtn);
+    } else {
+      const closeBtn = document.createElement('div');
+      closeBtn.className = 'btn-close-day';
+      closeBtn.textContent = 'סגור יום (סיימתי לבדוק)';
+      closeBtn.addEventListener('click', closeDay);
+      actions.appendChild(closeBtn);
+    }
+  }
+  content.appendChild(actions);
+
+  BLOCKS.forEach(block=>{
+    const items = tasks.filter(t=>t.block===block.id);
+    if(!items.length) return;
+    const bStats = stats.perBlock[block.id];
+    const isOpen = expandedBlocks.has(block.id);
+    const section = document.createElement('div');
+    section.className = 'section' + (bStats.voided ? ' voided' : '');
+    const header = document.createElement('div');
+    header.className = 'section-header';
+    header.innerHTML = `
+      <div class="section-header-left">
+        ${buildBlockRingSVG(items, currentDayData)}
+        <div>
+          <div class="section-title">${block.label}</div>
+          <div class="section-sub">${block.sub}</div>
+        </div>
+      </div>
+      <div class="section-meta">
+        <div class="section-count">${bStats.done}/${bStats.denom}</div>
+        <div class="void-block-link">${bStats.voided ? 'שחזר שלב' : 'בטל שלב'}</div>
+        <div class="section-chevron">${isOpen ? '▾' : '◂'}</div>
+      </div>`;
+    header.querySelector('.void-block-link').addEventListener('click', (e)=>{ e.stopPropagation(); toggleBlockVoid(block.id); });
+    header.addEventListener('click', ()=>toggleParentBlock(block.id));
+    section.appendChild(header);
+
+    const itemsWrap = document.createElement('div');
+    itemsWrap.className = 'section-items';
+    itemsWrap.dataset.blockItems = block.id;
+    items.forEach(t=>{
+      const s = (currentDayData.tasks||{})[t.id];
+      const status = s ? s.status : 'pending';
+      const rejected = (currentDayData.taskOverrides||{})[t.id] === 'rejected';
+      const approved = (currentDayData.taskOverrides||{})[t.id] === 'approved';
+      const isLate = status==='done' && s.late;
+      const row = document.createElement('div');
+      row.className = 'item ' + (rejected ? 'rejected' : status);
+      const dotIcon = rejected ? '✕' : status==='done' ? '✓' : status==='missed' ? '✕' : status==='skip' ? '–' : '';
+      let lateRow = '';
+      if(status==='done' && !rejected){
+        if(isLate && approved){
+          lateRow = `<div class="item-late-row"><span class="item-late-flag" style="color:var(--done);">✓ אושר על אף האיחור</span></div>`;
+        } else if(isLate){
+          lateRow = `<div class="item-late-row">
+            <span class="item-late-flag">⚠ סומן באיחור</span>
+            <span class="item-action-btn btn-approve" data-approve="${t.id}">אשר</span>
+          </div>`;
+        } else {
+          lateRow = `<div class="item-late-row"><span class="item-late-flag" style="color:var(--done);opacity:.7;">✓ בזמן</span></div>`;
+        }
+      }
+      row.innerHTML = `
+        <div class="status-dot ${rejected?'rejected':status}">${dotIcon}</div>
+        <div class="item-body">
+          <div class="item-label">${t.label}</div>
+          ${s ? `<div class="item-time">${formatTime(s.ts)}</div>` : ''}
+          ${lateRow}
+        </div>
+        ${status==='done' ? `<div class="item-reject-toggle" data-reject-toggle="${t.id}">${rejected?'↺':'✕'}</div>` : ''}`;
+      const approveBtn = row.querySelector('[data-approve]');
+      if(approveBtn) approveBtn.addEventListener('click', ()=>approveLate(t.id));
+      const rejectToggle = row.querySelector('[data-reject-toggle]');
+      if(rejectToggle) rejectToggle.addEventListener('click', ()=>toggleTaskReject(t.id));
+      itemsWrap.appendChild(row);
+    });
+    section.appendChild(itemsWrap);
+    content.appendChild(section);
+    itemsWrap.style.maxHeight = isOpen ? 'none' : '0px';
+  });
+
+  // bonus (read-only — kid toggles these from the curtain, including the
+  // school-note items which now live as regular entries in BONUS_TASKS)
+  const bonusSection = document.createElement('div');
+  bonusSection.className = 'section';
+  const earnedBonus = BONUS_TASKS.filter(b => (currentDayData.bonus||{})[b.id] && currentDayData.bonus[b.id].earned);
+  bonusSection.innerHTML = `
+    <div class="section-header" style="cursor:default;"><div class="section-title">⭐ בונוסים שהושגו</div></div>
+    <div class="bonus-section-body">
+      <div id="bonusChipsWrap"></div>
+    </div>`;
+  content.appendChild(bonusSection);
+
+  const chipsWrap = bonusSection.querySelector('#bonusChipsWrap');
+  if(earnedBonus.length){
+    earnedBonus.forEach(b=>{
+      const ts = currentDayData.bonus[b.id].ts;
+      const row = document.createElement('div');
+      row.className = 'item done';
+      const rowBg = b.id==='note_positive' ? 'rgba(52,201,94,.14)' : b.id==='note_negative' ? 'rgba(224,71,58,.14)' : '';
+      if(rowBg) row.style.background = rowBg;
+      const starLabel = b.stars >= 0 ? `☆×${b.stars}` : `⭐${b.stars}`;
+      const dotMark = b.id==='note_negative' ? '!' : '✓';
+      row.innerHTML = `
+        <div class="status-dot done">${dotMark}</div>
+        <div class="item-body">
+          <div class="item-label">${b.label} <span style="color:var(--gold-dark);">(${starLabel})</span></div>
+          <div class="item-time">${formatTime(ts)}</div>
+        </div>`;
+      chipsWrap.appendChild(row);
+    });
+  } else {
+    chipsWrap.innerHTML = `<div style="padding:14px 12px;color:var(--ink-faint);font-size:12px;text-align:center;">לא הושגו בונוסים היום</div>`;
+  }
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+document.getElementById('tabToday').addEventListener('click', goToToday);
+document.getElementById('tabQueue').addEventListener('click', goToQueue);
+document.getElementById('tabHistory').addEventListener('click', goToHistory);
+
+function initFirebase(){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  firebase.auth().signInAnonymously().then(()=>{
+    try{
+      db = firebase.firestore();
+      usingFirebase = true;
+      document.getElementById('modeBadge').textContent = 'מסונכרן בזמן אמת';
+      expandedBlocks = new Set();
+      loadDay(todayKey);
+      loadQueue();
+      loadHistory();
+    }catch(e){
+      console.error('Firebase init failed, using local mode', e);
+      initLocalMode();
+    }
+  }).catch(err=>{
+    console.error('Anonymous sign-in failed, using local mode', err);
+    initLocalMode();
+  });
+}
+function initLocalMode(){
+  console.log('DayCheck Parent: local-only mode — only works in the same browser the kid used.');
+  document.getElementById('modeBadge').textContent = 'מצב מקומי (אותו דפדפן בלבד)';
+  expandedBlocks = new Set();
+  loadDay(todayKey);
+  loadQueue();
+  loadHistory();
+  window.addEventListener('storage', (e)=>{
+    if(e.key === dayLocalKey(viewingDate) || e.key === overridesLocalKey(viewingDate)){
+      loadDay(viewingDate);
+    }
+    loadQueue();
+    loadHistory();
+  });
+}
+
+const isPlaceholderConfig = FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY';
+if(isPlaceholderConfig){
+  initLocalMode();
+} else {
+  const s1 = document.createElement('script');
+  s1.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js';
+  s1.onload = function(){
+    const s2 = document.createElement('script');
+    s2.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js';
+    s2.onload = function(){
+      const s3 = document.createElement('script');
+      s3.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js';
+      s3.onload = initFirebase;
+      document.head.appendChild(s3);
+    };
+    document.head.appendChild(s2);
+  };
+  document.head.appendChild(s1);
+}
+</script>
+
+</body>
+</html>

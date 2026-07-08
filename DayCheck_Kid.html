@@ -1,0 +1,1928 @@
+<!DOCTYPE html>
+<!-- ═══════════════════════════════════════
+     DayCheck_Kid · v1.03.033
+     Kid view — school-notebook visual language, inline action links,
+     status-colored segmented progress bar with phase labels,
+     collapsible time-block cards, phone-frame layout on desktop,
+     modal celebration moments
+     ═══════════════════════════════════════
+     CHANGELOG
+     1.01.001 — first build: kid daily view, day-specific tasks,
+                 3-state marking, time-block lateness flag, Firestore
+                 sync with local fallback.
+     1.01.002 — visual redesign: school-notebook aesthetic (ruled
+                 lines, teal accent, margin stripe) replacing the
+                 AirCheck/iFLY navy-and-parchment pilot look; inline
+                 skip/miss action links with icons replace the stacked
+                 buttons; miss is now its own soft red, distinct from
+                 the amber "late" flag.
+     1.01.003 — progress bar now fills right-to-left (matches RTL
+                 reading direction); time-block sections are now
+                 collapsible accordions (only the current time-of-day
+                 block auto-expands on load) so the kid sees today's
+                 relevant tasks first instead of the whole day at once;
+                 each collapsed section shows a live done/total count.
+     1.01.004 — fixed a real ambiguity: skipped tasks never changed
+                 the circle mark, so they looked identical to untouched
+                 tasks at a glance. Skip now fills the circle with a
+                 dash, same visual language as done/missed, using a
+                 more legible muted slate-teal instead of the too-faint
+                 brown-grey.
+     1.01.005 — renamed file to DayCheck_Yuvi.html; on desktop/Chrome
+                 the app now constrains to a centered 430px phone-like
+                 card with a dark surround, matching the AirCheck/iFLY
+                 "PC layout" pattern, instead of stretching full-width.
+     1.01.006 — "סומן באיחור" now uses the app's own font and always
+                 sits on its own line below the task instead of
+                 crowding it; the entire row (not just the text) is
+                 now tappable to mark done; row background tints for
+                 done/skip/missed are noticeably stronger and easier
+                 to tell apart; a completion banner now appears once
+                 every task for the day has a status, and the saved
+                 data records a dayStatus of "active" or
+                 "pending_review" (groundwork for the parent view).
+     1.01.007 — every resolved task now shows its actual timestamp
+                 beneath the text; added a segmented phase bar under
+                 the header and a mini progress bar per section.
+     1.01.008 — removed the segmented phase bar (redundant next to
+                 per-section mini bars); simplified section headers
+                 (dropped tint/stripe); flattened item rows with
+                 dividers instead of individual rounded corners.
+     1.01.009 — the single top progress bar is now itself internally
+                 segmented by phase instead of one flat color. Sections
+                 now have a permanent light card border. Skip's color
+                 changed to a true neutral warm grey. Added toast
+                 celebrations for phase/day completion.
+     1.01.010 — added phase name labels beneath the top progress bar;
+                 segment dividers are now clearly intentional (wider
+                 gap, rounded segment ends) instead of reading as a
+                 rendering glitch; each phase segment is now itself a
+                 stacked bar using the exact same colors as the task
+                 rows — green for done, grey for skipped, red for
+                 missed, unfilled for pending — so the bar speaks the
+                 same visual language as the list beneath it; replaced
+                 the plain toast with a proper modal celebration
+                 (dimmed backdrop, pop-in card, emoji, title, subtitle)
+                 for phase completion, and a visibly bigger, bordered
+                 version of the same modal for finishing the whole day.
+     1.01.011 — one root cause behind three bugs: the bar's container
+                 forces direction:ltr (to keep the % on the left), but
+                 the colored segments are flex-laid-out, so that same
+                 forcing silently flipped their internal fill order and
+                 left the labels row (not in that forced context)
+                 misaligned with the segments above it. Reversed the
+                 internal part order so "done" now anchors right and
+                 fills leftward; put the labels row under the same
+                 direction context as the bar so each label sits
+                 correctly under its own segment; fixed the labels'
+                 font (was mono, doesn't render Hebrew); replaced the
+                 "empty" portion's translucent-white-over-teal (which
+                 read as pale green) with a true neutral grey.
+     1.01.012 — three more fixes on the same bar. (a) It was grouping
+                 tasks by status (all greens bunched, then all reds,
+                 etc.) instead of reflecting each task's actual
+                 position in the list — so a missed task in the middle
+                 of a run of done tasks looked wrong. Each phase
+                 segment is now built as one slice per task, in the
+                 same order the list shows them, each colored by that
+                 specific task's real status. (b) The bar and the
+                 labels row were two independently-widthed elements —
+                 the bar's row also contained the "%" number and gap,
+                 so it was narrower than the full-width labels row
+                 beneath it, meaning matching proportions still didn't
+                 land in the same physical position. Nested both inside
+                 one shared column so they're always identically sized
+                 and positioned. (c) Replaced the "empty" pending color
+                 with an opaque light cream — reads clearly as "blank,
+                 not yet touched" (fitting the notebook theme: an
+                 unmarked task is a blank page) instead of blending
+                 into any of the status colors.
+     1.01.013 — renamed the app to "DailyChecklist · יובי" (was
+                 "יומיום"), in the tab title and the header. Header
+                 strip background changed from dark teal to a dark
+                 warm charcoal — it was the same hue family as the
+                 "done" green, undercutting the color as a clear
+                 success signal. Done green itself is now brighter and
+                 has a soft glow on the check circle and bar segments.
+                 Date, %, and phase labels are now white for contrast
+                 against the new header; the date's font was mono
+                 (doesn't render Hebrew properly) and now matches the
+                 rest of the app. Celebration modals no longer
+                 auto-dismiss — they now require tapping an "אישור"
+                 button. They're also no longer "once ever": completion
+                 is now tracked as a live state, not a permanent flag,
+                 so unchecking an item and rechecking it will trigger
+                 the celebration again, same as the first time.
+     1.01.014 — the top bar's phase order was still backwards (morning
+                 was ending up leftmost) — the block loop needed to be
+                 reversed to compensate for the ltr-forced container,
+                 same underlying mechanism as the earlier segment-fill
+                 fix. Footer redesigned to match iFLY's own footer
+                 pattern: monospace, uppercase, letter-spaced, thin top
+                 border. Replaced the small "%" text with a growing
+                 circular ring (SVG, animates as the day progresses)
+                 with the number centered inside it — a much bigger,
+                 clearer visual of how much of the day is done; the
+                 segmented phase bar shrank slightly to make room for
+                 it alongside.
+     1.01.015 — ring color changed from white to the same green as the
+                 done indicators, with a matching soft glow, so it's
+                 visually one consistent system instead of a separate
+                 white element competing with the green story. Footer
+                 now includes a "built by" credit, matching iFLY's
+                 actual format (placeholder name pending confirmation).
+     1.01.016 — removed day-based presence/absence filtering from
+                 every task. Every task now shows every day; if it
+                 genuinely doesn't apply (school-only items on a
+                 weekend), the kid skips it instead of the list hiding
+                 it — one consistent list, easier to maintain, using
+                 the skip mechanism that already exists rather than a
+                 second parallel system. Bedtime's day-specific time
+                 label was removed in the same spirit — it's now one
+                 generic label instead of a weekday/weekend swap. The
+                 one thing that stayed: the activity slot's per-day
+                 label (violin/swimming/dance/etc.) — that's a value
+                 that actually changes day to day, not a yes/no
+                 relevance question, so skip can't substitute for it.
+     1.01.017 — activity slot simplified further to a generic "חוגים"
+                 label, in the same spirit as 1.01.016 — the one
+                 remaining day-specific mechanism is now gone too.
+                 Added the stars/bonus economy from the original
+                 spreadsheet's separate bonus table: BONUS_TASKS is a
+                 new, independent list (laundry, recycling, trash,
+                 dishwasher, tidying, sandwiches, etc.), each worth a
+                 fixed star value (some fractional, e.g. 0.5) — not
+                 time-based, not tied to a block, single-tap to
+                 earn/unearn. Rendered as its own always-expanded
+                 section (never collapses, unlike the time blocks) at
+                 the end of the list, and a live star total sits
+                 permanently visible in the header — same idea as the
+                 % ring: no expanding or navigating needed to see where
+                 things stand. Saved data now includes a bonus field
+                 alongside tasks, both in Firestore and local mode.
+     1.01.018 — bonus tasks are no longer an always-open inline
+                 section — that undercut the idea that earning a star
+                 should be a deliberate, separate moment, not just
+                 another row in the scroll. Replaced with a compact
+                 "⭐ משימות בונוס" trigger card (always visible, shows
+                 the live total) that opens a bottom-sheet modal on
+                 tap; the actual list of bonus tasks now only exists
+                 inside that modal. The header's live star total is
+                 unaffected — that's still always visible without
+                 opening anything, same as before.
+     1.01.019 — removed the redundant bottom trigger card entirely —
+                 the header's star badge is now itself the trigger,
+                 tappable directly. Modal changed from a bottom sheet
+                 to a curtain that drops down from the top, matching
+                 where the trigger now lives spatially. Red (missed)
+                 brightened from a muted brick tone to a clearly red
+                 one. Footer dropped "יובי", keeping just "DayCheck".
+                 Added a weekly star goal (15 ⭐, matching the original
+                 spreadsheet's threshold) shown as its own progress bar
+                 inside the bonus curtain, above the task list — tracked
+                 as a running weekly total (its own record per week,
+                 incremented/decremented as stars are earned/unearned)
+                 rather than summed from daily records on every load.
+     1.01.020 — the curtain was still dropping from the literal top of
+                 the screen, covering the title/date/ring even though
+                 the trigger (star badge) sits lower in the header —
+                 confusing since it didn't look connected to what was
+                 tapped. It now measures the star badge's actual
+                 position and starts exactly beneath it, so the header
+                 above stays visible. Replaced the slide animation with
+                 a real roller effect — the curtain grows from zero
+                 height rather than sliding in fully-formed — and added
+                 a small handle bar at the top like a pull-tab. Closing
+                 now animates too (rolls back up) instead of vanishing
+                 instantly, which it did before. The header's star
+                 badge now shows both today's and this week's count
+                 together, not just today's — the weekly number was
+                 previously only visible after opening the curtain.
+     1.01.021 — confirmed (no code change needed): bonus tasks reset
+                 daily like the rest of the checklist — a task like
+                 emptying the dishwasher is earnable every day; the
+                 weekly number is purely a running sum of daily
+                 earnings, not a separate weekly-only list. Redesigned
+                 the header's star display: replaced the text pill with
+                 a second ring (gold, same style as the daily green
+                 ring) showing the weekly count, paired with an actual
+                 row of star icons for today's count instead of a
+                 numeral — reads as a visible collection, not an
+                 abstract "3⭐" shorthand. Curtain now anchors to the
+                 header's actual bottom edge (measured directly) rather
+                 than a specific inner element, matching where the dark
+                 header background itself ends. Fixed the close
+                 animation, which was fading rather than rolling up —
+                 the roll-up and the backdrop fade were both tied to the
+                 same class change, so the fade (shorter, affecting the
+                 whole thing at once) visually swallowed the roll. Now
+                 the curtain rolls up fully first, then the backdrop
+                 fades a moment after. Also fixed a related bug this
+                 surfaced: toggling a bonus task while the curtain was
+                 open was rebuilding the entire modal from scratch each
+                 tap, silently replaying the opening animation every
+                 time — updates while open now patch the numbers and
+                 earned-state in place instead.
+     1.01.022 — the curtain's max-height (82vh) was still sized against
+                 the full screen even after it started anchoring below
+                 the header, so its bottom edge extended past the
+                 visible viewport — through the footer and potentially
+                 off-screen on shorter phones. It now measures the
+                 actual space remaining below the header at the moment
+                 it opens and caps its height to that, with a small
+                 margin, so it always stays fully on-screen and never
+                 covers or exceeds the footer.
+     1.01.023 — removed duplicated information: the curtain no longer
+                 shows a weekly-goal block or a "X ⭐ today" total —
+                 both are already visible in the persistent header
+                 (the gold ring and the star icon row), so the curtain
+                 now only contains what's not shown elsewhere: the
+                 actual list of bonus tasks. Fixed the header's two
+                 rings not being visually aligned — the weekly row had
+                 its own padding and background the daily row didn't,
+                 which shifted the gold ring inward relative to the
+                 green one; both rows now share identical spacing.
+                 Reworked the daily star display: increased the icon
+                 cap from 6 to 10 (there's room), dropped the cryptic
+                 "+N" suffix, and instead show an exact numeral
+                 alongside the icons only once the count passes 5 —
+                 below that, icons alone are easy to read at a glance;
+                 above it, counting individual stars gets unreliable,
+                 so the number earns its place instead of being shown
+                 unconditionally and cluttering the row.
+     1.01.024 — the "✨" placeholder for a half star read as a sparkle,
+                 not a partial star. Replaced with an actual half-
+                 filled star: a small SVG star outline with a second
+                 copy clipped to exactly its right half and filled
+                 gold, so it's a literal half star rather than an
+                 approximation. Fixed task rows changing height when
+                 checked/unchecked — the timestamp line only existed in
+                 the DOM once a task had a status, so resolved and
+                 unresolved rows were different heights and toggling a
+                 row visibly resized it. That line now always renders
+                 (with a reserved minimum height even when empty), so
+                 every row is a consistent height regardless of status.
+     1.01.025 — full stars were the platform emoji glyph while the half
+                 star was a custom SVG — two different rendering
+                 systems that were never going to match in size across
+                 devices. Unified all star states (full, half, empty)
+                 as the same SVG, guaranteeing they're pixel-identical
+                 regardless of platform. Added small captions to
+                 disambiguate the two rings/rows: "שבוע" inside the gold
+                 ring, "היום" beneath the star icons — same idea as the
+                 phase names already sitting under the segmented bar.
+     1.01.026 — the half star still didn't match — turns out my SVG
+                 itself was the problem: the half-star drew a 1.6px
+                 stroke outline that extends past the filled star's
+                 plain edges (strokes are centered on the path, so they
+                 bleed outward on both sides), making it genuinely
+                 larger, not just visually similar. Rebuilt using only
+                 flat fills for every state — full, half, and empty all
+                 now share the identical path with zero stroke, so
+                 they're geometrically guaranteed to match, not just
+                 approximately close. No standard "half star" emoji
+                 exists in Unicode (unlike half-moon, which does) — the
+                 nearest character is an obscure symbol most fonts
+                 don't implement, so it likely would've shown as a
+                 missing-glyph box on many phones; a custom SVG is the
+                 more reliable approach here, it just needed the stroke
+                 removed. Fixed "עד היציאה לבי"ס" and similar section
+                 sub-labels rendering in the monospace font (doesn't
+                 support Hebrew), same recurring bug as before, just a
+                 spot I'd missed. Redesigned the stars row entirely:
+                 instead of a cramped ring+icons combo where the "היום"
+                 label's association was ambiguous, it's now two clear
+                 symmetric halves spanning the full width — "היום" with
+                 the star icons on one side, "השבוע" with the ring on
+                 the other, separated by a visible divider.
+     1.01.027 — labels moved from above each visual to beside it
+                 (to its right, under RTL) — since the gold ring's own
+                 height was already dictating the row's total height
+                 regardless of label placement, stacking wasted space
+                 on the star-icon side for no benefit. Row is now
+                 noticeably shorter.
+     1.01.028 — lowered the icon cap from 10 back down to 5 — past 5
+                 stars now shows a small "+" badge right at the 5th
+                 icon plus the exact numeral (e.g. "★★★★★➊ 7"), instead
+                 of stretching out to 10 individual icons.
+     1.01.029 — the "+" circle badge was too small (14px) to read as
+                 anything but a blob, not an actual plus sign. Dropped
+                 it — standard practice for overflow counts (Slack,
+                 Trello, GitHub) is plain bold text, not an icon in a
+                 shape, since text scales and stays legible at any
+                 size. Now reads as a single bold "+7" next to the
+                 5 stars, no separate badge element.
+     1.01.030 — "+7" as one grouped unit right after the stars read as
+                 arithmetic (5 stars, plus 7 more = could be misread as
+                 12). Separated the two ideas: the "+" now sits tight
+                 against the star row with no gap, while the actual
+                 total sits clearly apart with real spacing, in
+                 parentheses and a smaller, muted style — "(7)" reads
+                 unambiguously as "the count," not a continuation of
+                 the star tally.
+     1.01.031 — the ring's number and the "(N)" total next to the star
+                 icons shared the same color variable but differed in
+                 size (13px vs 11px), weight (700 vs 600), and opacity
+                 (full vs 80%) — added up to a real visible mismatch
+                 despite looking like they should match. Now identical
+                 across both.
+     1.01.032 — added haptic feedback: a short vibration on every task
+                 check/skip/miss, bonus star toggle, and section
+                 expand/collapse (via navigator.vibrate, with feature
+                 detection since not all browsers/devices support it —
+                 notably iOS Safari doesn't, Android Chrome does), plus
+                 a slightly longer celebratory pattern on phase/day
+                 completion — so checking an item registers as a
+                 physical action, not just a visual one. Phases now
+                 progress with the kid instead of staying static: when
+                 a phase's completion is confirmed via the celebration
+                 popup, that phase collapses and the next phase with
+                 tasks today automatically expands, so the accordion
+                 advances through the day alongside the kid rather than
+                 requiring them to manually collapse/expand each one.
+     1.01.033 — the collapse/expand from 1.01.032 was instant, barely
+                 visible — since render() fully rebuilds the DOM each
+                 time, there was no state to transition from/to. Fixed
+                 properly: section-items now stay in the DOM at all
+                 times (control is via max-height + overflow:hidden,
+                 not conditional rendering), and phase completion now
+                 runs as an explicit two-step animation — the finished
+                 phase's height animates down to 0, and only once that
+                 finishes does the next phase get added to the open set
+                 and animate up from 0 to its natural height. Manual
+                 taps on a section header now animate the same way.
+     1.01.034 — row height inconsistency: a long label wrapping to two
+                 lines made that row noticeably taller than the rest.
+                 Reduced label font-size slightly (14px→13.5px) and
+                 tightened line-height/sub-line spacing — reduces
+                 wrapping frequency and shrinks wrapped rows — and
+                 raised the base row min-height a bit (52px→58px) to
+                 narrow the visual gap for the rows that still wrap.
+                 Worth being upfront: with genuinely long labels and
+                 real device width constraints, this narrows the gap
+                 but can't guarantee literally every row is pixel-
+                 identical without either truncating label text or
+                 making every row tall enough for two lines regardless
+                 of content — happy to revisit if any row still stands
+                 out after this.
+     1.01.035 — added a week counter continuing from the paper/Excel
+                 version this replaced: "שבוע 19+N" in the date label,
+                 where 19 is the weeks already tracked before switching
+                 to the app and N counts up from 1 starting the week
+                 the app began (2026-07-05). Not a calendar week number
+                 — a "how long have we kept this up" counter, same
+                 reason it mattered on the printed sheets.
+     1.01.036 — PRIOR_WEEKS was off by one (19 → 20); the week counter
+                 now shows in brackets, "[שבוע 20+1]", to read clearly
+                 as bookkeeping info rather than part of the date.
+                 Added the ability for Yuval to log his own
+                 positive/negative school note from the bonus curtain
+                 (➕ הערה חיובית / ➕ הערה שלילית) — previously this was
+                 parent-only. Writes go to the same overrides store
+                 the parent view reads (dayNotes, tagged by:'kid' or
+                 'parent'), kept separate from the kid's own tasks/
+                 bonus doc so neither side's save can clobber the
+                 other's notes. Kid can add but not remove a note —
+                 removal stays parent-only, so a note can't quietly
+                 disappear before it's reviewed.
+     1.01.037 — notes now actually affect the star economy, matching
+                 the original spreadsheet's rule: a positive note adds
+                 a fixed 3⭐ to the weekly total, a negative note
+                 subtracts a fixed 6⭐. Deliberately kept as a flat
+                 penalty, not a full day wipeout — "killing" an entire
+                 day or block of stars stays a separate, parent-only
+                 power in the review view, not something a note
+                 triggers on its own. Each note stores its own star
+                 delta so the parent view can cleanly reverse it if
+                 removed.
+     1.01.038 — weeklyStars is no longer floored at 0. A negative note
+                 can now genuinely put the week in the red — on
+                 purpose: flooring would have meant a bad note early in
+                 the week just erases whatever's there with no lasting
+                 cost, while an unfloored total means he has to earn
+                 his way back to zero before progress toward the 15⭐
+                 goal resumes. The ring visually just reads as empty
+                 for any total ≤0; the exact (possibly negative) number
+                 still shows in the label.
+     1.01.039 — the two note-adding rows now look and sit exactly like
+                 the other bonus items (same circular icon + label +
+                 star-value row, in the same scrolling list), instead
+                 of separate pill-style buttons in their own boxed-off
+                 section below — one consistent tappable list top to
+                 bottom. Also reduced how far the bonus curtain rolls
+                 down: it was reaching almost to the bottom of the
+                 screen; now it caps at 65% of the space below the
+                 header instead of nearly all of it.
+     1.01.040 — reverted the whole separate note system (dayNotes,
+                 addSelfNote, the overrides doc/collection, the "by"
+                 tagging) — overcomplicated for what this needed to
+                 be. Positive/negative school notes are now just two
+                 more entries in BONUS_TASKS (+3⭐ / -6⭐), tapped and
+                 toggled exactly like "לסדר משלוח" or any other chore —
+                 same one-per-day behavior for free, no special-casing
+                 anywhere. Curtain height moved to 80% of the space
+                 below the header — a middle point between the
+                 original near-full-screen version and the 65% from
+                 1.01.039, which turned out too short.
+     1.03.001 — milestone bump only, no functional change: moving to
+                 1.03.xxx to mark the start of the weekly-view work.
+                 Per instruction, the middle number (03) will not bump
+                 again without explicit approval — until then all
+                 changes land as 1.03.xxx.
+     1.03.002 — added a read-only "היסטוריה" curtain (small button next
+                 to the date pill), listing every day that's been
+                 reviewed and closed by a parent — same today → לבדיקה
+                 → היסטוריה pipeline as the parent app, so a day only
+                 shows up here once it's actually been through review,
+                 never while still pending and never today itself.
+                 Shows date, weekday, and the kid's own raw % + stars
+                 for that day — deliberately not parent-verified numbers
+                 (no awareness of any later void/reject), and no
+                 drill-down into full day detail — that level of detail
+                 already lives in the parent app.
+     1.03.003 — replaced the history curtain-button with a proper
+                 two-tab layout ("היום" / "היסטוריה"), matching the
+                 parent app's nav pattern instead of a one-off button.
+                 The today-specific header (progress ring, star rows)
+                 hides while on the history tab since none of it
+                 applies there. History is now grouped by week — same
+                 collapsible section style already used for time
+                 blocks — most recent week open by default, each week
+                 showing a combined %/star summary computed the correct
+                 way (sum of done over sum of applicable across the
+                 whole week, not an average of daily percentages),
+                 individual days listed underneath.
+     1.03.004 — replaced the top segmented progress bar + phase labels
+                 with a small segmented ring next to each block's name
+                 (e.g. "◯ בוקר") — same status-color logic as the old
+                 bar (green done / red missed / gray skip / pale
+                 unresolved), just one ring per task-count instead of
+                 one long bar for the whole day. This let the header
+                 shrink: removed the standalone progress row entirely,
+                 folded the daily completion ring into the same row as
+                 כוכבים/השבוע (now three compact items in one line
+                 instead of a separate ring+bar row above it). Blocks
+                 with many items (morning=14, evening=11) got a
+                 slightly bigger ring (28px) than a tiny icon would
+                 allow, so that many thin slices stay legible instead
+                 of blurring into a colored smudge. The old per-block
+                 mini progress bar is gone too — redundant now that the
+                 ring shows the same thing with more detail (status per
+                 task, not just overall %).
+     1.03.005 — removed the vertical divider between the daily ring
+                 and the stars/week section — it was asymmetric (only
+                 one of the two gaps in that row had a divider) and ate
+                 into the width the star icons need (up to 5 + a "+"
+                 overflow mark + the day's count). The daily ring now
+                 takes only the compact width it actually needs
+                 (flex:0 0 auto) instead of splitting space evenly with
+                 the other two, leaving the rest of the row for כוכבים/
+                 השבוע.
+     1.03.006 — three fixes: (1) shrunk the weekly ring (44px → 36px)
+                 and gave the כוכבים section flex priority over השבוע,
+                 so there's real room for up to 5 star icons + the "+"
+                 overflow mark + count, instead of them collapsing into
+                 an illegible "···". (2) fixed a bug where switching to
+                 the history tab while the bonus curtain was open left
+                 it open, floating over the history list — now closes
+                 it first. (3) fixed history weeks not expanding/
+                 collapsing: every toggle was fully re-fetching all 60
+                 days from scratch (wasteful) via a "default-open the
+                 most recent week" fallback that fired on every render,
+                 re-forcing that week open the instant it was closed —
+                 impossible to collapse with only one week of data.
+                 Split into a one-time loader + a cache-based renderer,
+                 and the default-open now only fires once per session.
+     1.03.007 — removed the remaining vertical divider (between כוכבים
+                 and השבוע) — the whole area is about stars, splitting
+                 it with lines was adding visual noise, not clarity.
+     1.03.008 — three changes: (1) history day rows now show which
+                 bonus items were earned that day (not just the star
+                 total) — a small line listing labels underneath the
+                 date/pct row, only when any were earned. (2) header
+                 restructured to match the parent app: title+date now
+                 stack the same way ("DailyChecklist · יובי" over the
+                 date pill, matching "DayCheck · הורים" over the
+                 subtitle there), same padding/font-size/tab spacing in
+                 both apps. The rings/stars area is no longer part of
+                 the same dark block as the title/tabs — it's now its
+                 own panel (topbar-extra) in a lighter shade
+                 (--header-bg-2), so the shared nav chrome (title, date,
+                 tabs) reads identically between apps, while the
+                 today-specific dashboard content is visually its own
+                 zone underneath. mode-badge moved outside both panels
+                 entirely, matching where the parent app already had it.
+                 (3) bonus curtain's position now measures from the
+                 bottom of the full header stack (mode-badge) instead of
+                 just the dark topbar, since the rings/stars panel is no
+                 longer inside it.
+     1.03.009 — two changes: (1) history's earned-star labels were
+                 rendering as one long joined string that could wrap
+                 awkwardly mid-phrase across multiple lines — now each
+                 label is its own small chip in a flex-wrap row, so
+                 wrapping happens between items, never mid-word. (2)
+                 title+date un-stacked back to a single row (title
+                 right, date left) — the stacked layout from 1.03.008
+                 actually made the header taller, working against the
+                 "shrink the header" goal; a single row is shorter and
+                 still keeps the same shared sizing with the parent app.
+     1.03.010 — three fixes: (1) replaced the star-label chips (pills
+                 with a background) with plain lines, one per item,
+                 each showing repeated star icons for its value (e.g.
+                 "⭐⭐ קיפול כביסה" for a 2-star item) instead of just the
+                 name — matches how the person actually asked to see it,
+                 and reads more like the rest of the app's plain-line
+                 style than a chip/tag UI would. (2) removed the
+                 notebook-margin decorative line (a thin vertical rule
+                 baked into #content via ::before) — it was designed for
+                 the daily checklist's ruled-paper look but bled through
+                 into history too, where it just read as a stray glitch
+                 line. (3) history's week-card styling brought in line
+                 with the parent app for genuine visual parity — see
+                 parent's own changelog for the specifics, since most of
+                 the drift turned out to be on that side.
+     1.03.011 — two changes: (1) history's earned-item star display now
+                 uses the same vector star icons as the header's stars
+                 row (full/half, proper SVG) instead of emoji-repeat
+                 text — 0.5-star items show a real half-star icon
+                 instead of "0.5⭐". Restructured into a two-column grid
+                 (fixed-width icon column, then label) so every item's
+                 label starts at the same horizontal position instead
+                 of drifting based on how many stars came before it.
+                 (2) the two school-note items in the bonus curtain
+                 (תרומה חיובית / תרומה שלילית) now have their own color
+                 identity — green accent border/checkmark/text for
+                 positive, red for negative, applied whether earned or
+                 not (a colored edge stripe) and more strongly once
+                 earned (filled check, tinted background). The negative
+                 item's mark also changed from "✓" to "!" — earning it
+                 isn't really an achievement, so a checkmark felt wrong.
+     1.03.012 — simplified the positive/negative curtain styling from
+                 1.03.011: check/text/stars color reverted to identical
+                 to every other bonus item — no more green/red border
+                 stripe, check tint, or text color. Instead, just the
+                 row background gets a light tint (stronger once
+                 earned) — a much lighter touch than the previous
+                 version while still giving the two items a distinct
+                 identity. Mark symbol ("!" for negative) unchanged.
+                 Also: starting this version, DayCheck_Yuvi.html and
+                 DayCheck_Parent.html share the same version number,
+                 even in rounds where only one file actually changes —
+                 makes it obvious at a glance whether the two are in
+                 sync.
+     1.03.013 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which replaced day drill-down
+                 navigation with an inline accordion this round.
+     1.03.014 — history day rows now collapsed by default: only
+                 date/weekday/%/stars-total shown. Tapping a row (only
+                 if it has bonus items to show) expands the star-detail
+                 breakdown in place, same roll-open animation as the
+                 week groups above it. Bumped alongside
+                 DayCheck_Parent.html even though the parent-side
+                 change this round (history back to a drill-in screen)
+                 doesn't apply here — this file has no separate day
+                 detail screen to begin with.
+     1.03.015 — history rows: % and ⭐ now sit side by side instead of
+                 stacked, shrinking row height. Matches the same change
+                 in DayCheck_Parent.html this round.
+     1.03.016 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which made its history star-
+                 detail breakdown collapse by default this round — this
+                 file's history already worked that way since 1.03.014.
+     1.03.017 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which made its history drill-in
+                 day screen open with phase blocks collapsed by default
+                 this round — this file has no parent-style phase-block
+                 drill-in to begin with.
+     1.03.018 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which fixed its queue day view
+                 this round (removed a redundant date banner, softened
+                 the close-day button color, collapsed phase blocks by
+                 default) — none of that applies here.
+     1.03.019 — two fixes: (1) history rows rebuilt as a fixed 4-column
+                 grid (date · % · ⭐ · toggle chevron) instead of a
+                 flexible row — % , ⭐, and the chevron now each line up
+                 in their own column across every row, regardless of
+                 whether a given day has bonus stars to show. Matches
+                 the same alignment fix in DayCheck_Parent.html this
+                 round. (2) days within each history week now sort
+                 Sunday→Saturday instead of most-recent-first — weeks
+                 themselves are still newest-first, only the day order
+                 inside each week changed.
+     1.03.020 — history week headers redesigned: the inline "X/Y · Z% ·
+                 ⭐N" text is replaced with two labeled comparison bars
+                 (completion % and stars, each with its value at the
+                 left end) — makes it possible to scan which weeks were
+                 strong or weak at a glance. Stars bar is scaled
+                 against WEEKLY_STAR_GOAL (15) and caps visually at a
+                 full bar once a week hits or exceeds the goal — the
+                 label still shows the real count either way. Same
+                 change in DayCheck_Parent.html this round.
+     1.03.021 — the week-header bar label was on the wrong side — DOM
+                 order was label-then-track, which in RTL puts the
+                 label at the row's start (right) instead of the bar's
+                 far end (left), sitting next to where the fill begins
+                 instead of where it terminates. Swapped to track-then-
+                 label. Same fix in DayCheck_Parent.html this round.
+     1.03.022 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which fixed a real bug this
+                 round: its week header was reusing the row-layout
+                 .section-header class (needed elsewhere for the
+                 phase/block headers), squeezing its 3 stacked pieces
+                 into one line and collapsing the bars. This file
+                 already had its own column-layout .section-header
+                 from the start, which is exactly why it never had
+                 this problem.
+     1.03.023 — .tab padding was 9px top/bottom here vs 10px in
+                 DayCheck_Parent.html — a 1px-per-side drift that made
+                 the dark header block ~2px shorter here than in the
+                 parent app. Everything else in the header (topbar
+                 padding, title, subtitle, tabs margin) already matched
+                 exactly. Aligned to 10px 8px to match.
+     1.03.024 — initLocalMode() here only logged to the console and
+                 never set the mode-badge text — DayCheck_Parent.html's
+                 version always did ("מצב מקומי (אותו דפדפן בלבד)"), and
+                 this file's own initFirebase() already sets the badge
+                 text for the synced case ("מסונכרן בזמן אמת"), so the
+                 local-mode silence looks like an oversight rather than
+                 intentional. This mismatch was also why the first
+                 history week sat at a different height between the two
+                 apps — parent's badge held a real line of text, this
+                 file's sat empty. Added the matching text so both the
+                 information and the layout are consistent.
+     1.03.025 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which found and fixed the
+                 remaining causes of the two apps' history views not
+                 matching pixel-for-pixel (content padding, and the
+                 history day row's internal structure) — this file was
+                 already correct and served as the reference.
+     1.03.026 — two fixes: (1) the notebook-lines background was
+                 unconditional on .content, so it still showed through
+                 on the history tab even though DayCheck_Parent.html
+                 has no equivalent — made it conditional via a
+                 .notebook-bg class, toggled on for today and off for
+                 history, instead of always-on. (2) the last day row in
+                 an expanded week kept its own border-bottom, sitting
+                 right next to the section's outer border and making
+                 that edge read as thicker/doubled compared to the
+                 parent app, which already stripped it via a
+                 :last-child rule. Added the matching rule here.
+     1.03.027 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which wrote a script to diff
+                 every shared CSS selector between the two files at
+                 once (rather than one report at a time) and fixed a
+                 .section-meta gap mismatch (10px vs this file's 8px)
+                 that was shifting the week card's X/Y count position.
+                 This file needed no changes — it was the reference
+                 the diff was checked against.
+     1.03.028 — no changes in this file. Bumped to stay in sync with
+                 DayCheck_Parent.html, which found a 1px height
+                 mismatch in the date/weekday block — its
+                 .queue-day-left used a 2px flex gap where this file's
+                 .history-day-weekday uses a 1px margin-top. Different
+                 selector names, so the earlier full-selector diff
+                 didn't catch it; this file was already correct.
+     1.03.029 — two bonus-curtain fixes: (1) it was anchoring its top
+                 edge to #modeBadge's bottom, but modeBadge sits below
+                 the dark header stack (topbar → topbar-extra →
+                 modeBadge) on the light paper background — so the
+                 curtain started with a visible gap below the actual
+                 dark header instead of flush against it. Anchored to
+                 #todayHeaderExtra (the last dark segment) instead. (2)
+                 tapping the star row while the curtain was already
+                 open called openBonusModal() again unconditionally,
+                 rebuilding the whole thing and replaying the roll-down
+                 animation from zero height — confusing, since nothing
+                 about the curtain's content had changed. Standard
+                 behavior for a disclosure trigger is to toggle: added
+                 toggleBonusModal() so a repeat tap now closes the
+                 curtain instead of re-opening it. Toggling an already-
+                 open bonus item inside the curtain is unaffected —
+                 that already went through updateBonusModalIfOpen(),
+                 which was specifically written to update in place
+                 without replaying the animation.
+     1.03.030 — Firebase "plumbing" round 1: FIREBASE_CONFIG filled in
+                 with the real daycheck-yuvi project values (previously
+                 placeholders). Also added the piece that was missing
+                 from initFirebase(): it now calls
+                 firebase.auth().signInAnonymously() and waits for that
+                 to resolve before attaching the Firestore listeners,
+                 since the security rules we're about to write will
+                 require an authenticated session. The
+                 firebase-auth-compat.js SDK is now loaded alongside
+                 the app/firestore SDKs for this reason. If sign-in
+                 fails for any reason, falls back to local mode same as
+                 a Firestore failure does. Still untested end-to-end —
+                 Firestore security rules not written yet, so this
+                 round is code-only.
+     1.03.031 — GitHub Pages is staying as the host, so scrubbed the
+                 hardcoded name out of the two places it appeared at
+                 runtime: the <title> tag and the visible header both
+                 said "DailyChecklist · יובי" in source. Added
+                 KID_NAME, read from a ?name= URL param (same pattern
+                 as ?h= and ?kid=), defaulting to 'הילד/ה' if not
+                 supplied — both the tab title and header now set
+                 themselves from it at init instead of being baked
+                 in. The bookmarked/shared link on Yuvi's device now
+                 needs ?name=יובי appended for the real name to show.
+                 Left the handful of "יובי" mentions inside changelog
+                 comments further up in this file as-is (historical
+                 record, not runtime output) pending confirmation.
+     1.03.032 — renamed the file itself: DayCheck_Yuvi.html →
+                 DayCheck_Kid.html, matching DayCheck_Parent.html's
+                 already-generic naming. Verified first that the old
+                 filename was never referenced by any functional link
+                 or path in either file — only inside changelog
+                 comments — so this is a filename-only change with no
+                 logic affected. Older changelog entries above still
+                 say "DayCheck_Yuvi.html" where they're describing
+                 what happened at the time; left those as historical
+                 record rather than rewriting them.
+     1.03.033 — swapped FIREBASE_CONFIG to a fresh Firebase project.
+                 The old "daycheck-yuvi" project had the name baked
+                 into projectId/authDomain/storageBucket — visible in
+                 this file's public source even after the KID_NAME
+                 fix in 1.03.031, since project IDs can't be renamed
+                 after creation. Deleted that project and created
+                 "daycheck-kid" instead, matching the file-naming
+                 convention. Firestore + Anonymous Auth re-enabled on
+                 the new project the same way as before. No real data
+                 existed in the old project yet (still pre-rules,
+                 local-mode testing only), so nothing to migrate.
+     ═══════════════════════════════════════ -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>DailyChecklist</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#f7f3ea;--paper-hi:#fffdf8;--paper-edge:#e4dcc8;
+  --rule:rgba(42,124,120,.10);
+  --ink:#332e26;--ink-muted:#6b6255;--ink-faint:#a49a87;
+  --teal:#2a7c78;--teal-dark:#1f5f5c;--teal-lite:#bfe0dc;
+  --header-bg:#2e2a24;
+  --header-bg-2:#3d372c;
+  --done:#34c95e;--late:#e0973a;--miss:#e0473a;--skip:#8c8577;
+  --gold:#d1a63a;--gold-dark:#a3801f;--gold-lite:#f0d78c;
+  --font-ui:'IBM Plex Sans Hebrew',sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{
+  background:var(--paper);font-family:var(--font-ui);
+  height:100svh;overflow:hidden;display:flex;flex-direction:column;
+}
+/* header */
+.topbar{flex-shrink:0;background:var(--header-bg);padding:12px 16px 10px;}
+.topbar-row{display:flex;align-items:center;justify-content:space-between;}
+.title{font-size:17px;font-weight:700;color:#fff;}
+.datepill{font-family:var(--font-ui);font-size:11px;color:var(--teal-lite);opacity:.9;}
+.tabs{display:flex;gap:4px;margin-top:12px;}
+.tab{
+  flex:1;text-align:center;padding:10px 8px;font-size:13px;font-weight:700;
+  color:rgba(255,255,255,.55);border-bottom:2px solid transparent;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:6px;
+}
+.tab.active{color:#fff;border-bottom-color:var(--gold);}
+.pct-ring-wrap{position:relative;width:50px;height:50px;flex-shrink:0;}
+.pct-ring{width:50px;height:50px;transform:rotate(-90deg);}
+.pct-ring-track{fill:none;stroke:rgba(255,255,255,.18);stroke-width:4;}
+.pct-ring-fill{fill:none;stroke:var(--done);stroke-width:4;stroke-linecap:round;transition:stroke-dashoffset .4s ease;filter:drop-shadow(0 0 3px rgba(52,201,94,.7));}
+.pct-ring-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-weight:700;font-size:12px;color:#fff;line-height:1;}
+.mode-badge{padding:8px 14px 0;font-size:10px;color:var(--ink-faint);text-align:center;}
+.topbar-extra{flex-shrink:0;background:var(--header-bg-2);padding:10px 16px;}
+
+.stars-row{display:flex;align-items:center;gap:10px;}
+.stars-row-bonus-trigger{flex:1;display:flex;align-items:center;gap:12px;cursor:pointer;min-width:0;}
+.stars-half{flex:1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;min-width:0;}
+.stars-half-fixed{flex:0 0 auto;}
+.stars-half-grow{flex:1;min-width:0;}
+.stars-half-label{font-family:var(--font-ui);font-size:10px;font-weight:700;color:var(--gold-lite);opacity:.85;letter-spacing:.02em;}
+.daily-ring-wrap{width:44px;height:44px;}
+.daily-ring-wrap .pct-ring{width:44px;height:44px;}
+.daily-ring-wrap .pct-ring-label{font-size:13px;}
+.weekly-ring-wrap{width:36px;height:36px;}
+.weekly-ring-wrap .pct-ring{width:36px;height:36px;}
+.weekly-ring-fill{stroke:var(--gold);filter:drop-shadow(0 0 3px rgba(209,166,58,.7));}
+.weekly-ring-wrap .pct-ring-label{font-size:11px;color:var(--gold-lite);}
+.stars-today-icons{font-size:16px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+.stars-today-icons .star-icon{vertical-align:-2px;margin-inline-start:1px;}
+.stars-plus-mark{font-size:15px;font-weight:800;color:var(--gold);margin-inline-start:1px;vertical-align:1px;}
+.stars-exact{font-family:var(--font-mono);font-size:13px;font-weight:700;color:var(--gold-lite);margin-inline-start:9px;}
+.stars-row-chevron{font-size:13px;color:var(--gold-lite);opacity:.7;flex-shrink:0;}
+
+.complete-banner{
+  margin:10px 14px 0;padding:12px 14px;background:rgba(52,201,94,.14);
+  border:1px solid rgba(52,201,94,.4);border-radius:8px;text-align:center;
+  color:var(--teal-dark);font-size:13px;font-weight:600;
+}
+
+.celebration-overlay{
+  position:fixed;inset:0;background:rgba(26,26,28,.55);
+  display:flex;align-items:center;justify-content:center;z-index:300;
+  opacity:0;pointer-events:none;transition:opacity .25s ease;
+}
+.celebration-overlay.show{opacity:1;pointer-events:auto;}
+.celebration-card{
+  background:var(--paper-hi);border-radius:16px;padding:26px 30px;text-align:center;
+  max-width:260px;box-shadow:0 20px 60px rgba(0,0,0,.4);
+  transform:scale(.82);transition:transform .3s cubic-bezier(.34,1.56,.64,1);
+}
+.celebration-overlay.show .celebration-card{transform:scale(1);}
+.celebration-emoji{font-size:42px;margin-bottom:8px;}
+.celebration-title{font-size:16px;font-weight:700;color:var(--teal-dark);margin-bottom:4px;}
+.celebration-sub{font-size:12px;color:var(--ink-faint);margin-bottom:16px;}
+.celebration-ok{
+  padding:9px 30px;border-radius:20px;border:none;background:var(--teal);
+  color:#fff;font-family:var(--font-ui);font-size:13px;font-weight:700;cursor:pointer;
+}
+.celebration-card.big{padding:34px 34px;border:2px solid var(--teal);}
+.celebration-card.big .celebration-emoji{font-size:58px;}
+.celebration-card.big .celebration-title{font-size:19px;}
+.celebration-card.big .celebration-ok{padding:11px 36px;font-size:14px;}
+
+/* content — faint ruled-paper texture */
+.content{
+  padding:12px 14px 16px;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;
+  position:relative;
+}
+.content.notebook-bg{
+  background-image:repeating-linear-gradient(to bottom, transparent, transparent 34px, var(--rule) 35px);
+}
+.content::-webkit-scrollbar{display:none;}
+
+.section{margin-bottom:14px;border:1px solid var(--paper-edge);border-radius:10px;background:var(--paper-hi);overflow:hidden;}
+.section-header{
+  display:flex;flex-direction:column;gap:6px;
+  padding:10px 12px 9px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.section-header-row{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.section-header-left{display:flex;align-items:center;gap:8px;}
+.block-ring-wrap{position:relative;width:28px;height:28px;flex-shrink:0;}
+.block-ring{width:28px;height:28px;transform:rotate(-90deg);}
+.block-ring-track{fill:none;stroke:var(--paper-edge);stroke-width:6;}
+.block-ring-seg{fill:none;stroke-width:6;transition:stroke .3s ease;}
+.section-title{font-size:14px;font-weight:700;color:var(--teal-dark);}
+.section-sub{font-family:var(--font-ui);font-size:10px;color:var(--ink-faint);}
+.section-meta{display:flex;align-items:center;gap:8px;}
+.section-count{font-family:var(--font-mono);font-size:11px;color:var(--ink-faint);}
+.section-chevron{font-size:12px;color:var(--teal);transition:transform .15s;}
+.section-bar-row{display:flex;align-items:center;gap:8px;margin-top:8px;}
+.section-bar-label{font-family:var(--font-mono);font-size:12px;font-weight:700;min-width:44px;text-align:left;flex-shrink:0;}
+.section-bar-track{flex:1;height:5px;background:var(--paper-edge);border-radius:3px;overflow:hidden;position:relative;}
+.section-bar-fill{position:absolute;top:0;bottom:0;right:0;border-radius:3px;transition:width .3s ease;}
+.section-items{border-top:1px solid var(--paper-edge);overflow:hidden;max-height:0;transition:max-height .35s ease-in-out;}
+
+.item{
+  display:flex;align-items:center;gap:10px;padding:11px 10px;min-height:58px;
+  -webkit-tap-highlight-color:transparent;transition:background .15s;cursor:pointer;
+  border-bottom:1px solid rgba(51,46,38,.06);
+}
+.item:last-child{border-bottom:none;}
+.item.done{background:rgba(52,201,94,.15);}
+.item.skip{background:rgba(140,133,119,.22);}
+.item.missed{background:rgba(224,71,58,.16);}
+
+.item-check{
+  width:26px;height:26px;border-radius:50%;border:2px solid var(--paper-edge);flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;transition:all .15s;background:var(--paper-hi);cursor:pointer;
+}
+.item.done .item-check{background:var(--done);border-color:var(--done);box-shadow:0 0 8px rgba(52,201,94,.55);}
+.item.missed .item-check{background:var(--miss);border-color:var(--miss);}
+.item.skip .item-check{background:var(--skip);border-color:var(--skip);}
+.item-check .mark{color:#fff;font-size:14px;font-weight:700;display:none;}
+.item.done .item-check .mark, .item.missed .item-check .mark, .item.skip .item-check .mark{display:block;}
+.item.done .item-check .mark::before{content:'✓';}
+.item.missed .item-check .mark::before{content:'✕';}
+.item.skip .item-check .mark::before{content:'–';}
+
+.item-text{flex:1;font-size:13.5px;color:var(--ink);line-height:1.28;cursor:pointer;}
+.item.skip .item-text{color:var(--skip);text-decoration:line-through;}
+.item.missed .item-text{color:var(--miss);}
+.item-sub-line{display:flex;align-items:center;gap:6px;margin-top:3px;min-height:14px;}
+.item-time{font-size:11px;color:var(--ink-faint);font-family:var(--font-mono);}
+.item-late{font-size:11px;color:var(--late);font-family:var(--font-ui);font-weight:600;}
+
+.item-actions{display:flex;align-items:center;gap:12px;flex-shrink:0;}
+.item-link{
+  font-size:11px;cursor:pointer;white-space:nowrap;color:var(--ink-faint);
+  border-bottom:1px dotted var(--ink-faint);padding-bottom:1px;
+}
+.item-link.skip-link{color:var(--skip);opacity:.6;border-color:var(--skip);}
+.item-link.skip-link.active{opacity:1;font-weight:600;}
+.item-link.miss-link{color:var(--miss);opacity:.6;border-color:var(--miss);}
+.item-link.miss-link.active{opacity:1;font-weight:600;}
+
+.bonus-overlay{
+  position:fixed;left:0;right:0;bottom:0;top:0;background:rgba(26,26,28,.55);z-index:250;
+  display:flex;align-items:flex-start;justify-content:center;
+  opacity:0;pointer-events:none;transition:opacity .3s ease;
+}
+.bonus-overlay.show{opacity:1;pointer-events:auto;}
+.bonus-modal{
+  width:100%;max-width:430px;background:var(--paper-hi);
+  border-radius:0 0 18px 18px;box-shadow:0 10px 40px rgba(0,0,0,.4);
+  display:flex;flex-direction:column;overflow:hidden;
+  max-height:0;transition:max-height .45s cubic-bezier(.4,0,.2,1);
+}
+.bonus-modal.open{max-height:var(--modal-target-h, 82vh);}
+.bonus-modal-handle{width:36px;height:4px;border-radius:2px;background:var(--gold-lite);margin:8px auto 0;flex-shrink:0;}
+.bonus-modal-head{
+  display:flex;align-items:center;padding:12px 18px 12px;
+  border-bottom:1px solid var(--paper-edge);flex-shrink:0;
+}
+.bonus-modal-title{font-size:15px;font-weight:700;color:var(--gold-dark);}
+.bonus-modal-list{overflow-y:auto;padding:6px 0;}
+.bonus-item{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;}
+.bonus-item.earned{background:rgba(209,166,58,.18);}
+.bonus-check{
+  width:26px;height:26px;border-radius:50%;border:2px solid var(--paper-edge);flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;background:var(--paper-hi);
+}
+.bonus-item.earned .bonus-check{background:var(--gold);border-color:var(--gold);box-shadow:0 0 8px rgba(209,166,58,.5);}
+.bonus-check .mark{color:#fff;font-size:14px;font-weight:700;display:none;}
+.bonus-item.earned .bonus-check .mark{display:block;}
+.bonus-text{flex:1;font-size:14px;color:var(--ink);line-height:1.4;}
+.bonus-item.earned .bonus-text{color:var(--gold-dark);font-weight:600;}
+.bonus-stars{font-size:12px;color:var(--gold-dark);font-weight:700;white-space:nowrap;flex-shrink:0;}
+.bonus-item-positive{background:rgba(52,201,94,.10);}
+.bonus-item.earned.bonus-item-positive{background:rgba(52,201,94,.22);}
+.bonus-item-negative{background:rgba(224,71,58,.10);}
+.bonus-item.earned.bonus-item-negative{background:rgba(224,71,58,.22);}
+.bonus-modal-close{
+  margin:12px 16px 16px;padding:11px;border-radius:10px;border:none;
+  background:var(--gold);color:#fff;font-family:var(--font-ui);font-size:14px;font-weight:700;cursor:pointer;
+}
+.history-day{padding:12px 16px;border-bottom:1px solid var(--paper-edge);}
+.history-day:last-child{border-bottom:none;}
+.history-day.has-detail{cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.history-day-main{display:grid;grid-template-columns:1fr 48px 64px 16px;column-gap:4px;align-items:center;}
+.history-day-date{font-size:14px;font-weight:700;color:var(--ink);}
+.history-day-weekday{font-size:11px;color:var(--ink-faint);margin-top:1px;}
+.history-pct{font-family:var(--font-mono);font-size:15px;font-weight:700;color:var(--teal-dark);}
+.history-stars-cell{overflow:hidden;}
+.history-stars{font-size:11px;color:var(--gold-dark);}
+.history-day-toggle-cell{display:flex;justify-content:center;}
+.history-day-toggle{font-size:12px;color:var(--teal);}
+.history-day-stars-wrap{overflow:hidden;max-height:0;transition:max-height .3s ease-in-out;}
+.history-day-stars-list{margin-top:8px;padding-top:8px;border-top:1px dashed var(--paper-edge);display:flex;flex-direction:column;gap:5px;}
+.history-star-row{display:flex;align-items:center;gap:8px;}
+.history-star-icons{flex:0 0 52px;display:flex;justify-content:flex-end;gap:1px;}
+.history-star-icons .star-icon{vertical-align:-2px;}
+.history-star-label{flex:1;font-size:11px;color:var(--gold-dark);text-align:right;line-height:1.4;}
+.history-star-neg{font-size:11px;color:var(--miss);white-space:nowrap;}
+.history-empty{padding:40px 20px;text-align:center;color:var(--ink-faint);font-size:13px;}
+
+.footer{
+  flex-shrink:0;text-align:center;padding:10px 12px;
+  font-family:var(--font-mono);font-size:9px;color:var(--ink-faint);
+  letter-spacing:.08em;text-transform:uppercase;border-top:1px solid var(--paper-edge);
+}
+
+/* ── PC LAYOUT: constrain to a centered phone-like card, dark surround ── */
+@media(min-width:600px){
+  html{background:#1a1a1c;}
+  body{max-width:430px;margin:0 auto;border-left:2px solid var(--teal);border-right:2px solid var(--teal);box-shadow:0 0 60px rgba(0,0,0,.6);}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-row">
+    <div class="title" id="appTitle">DailyChecklist</div>
+    <div class="datepill" id="dateLabel">--</div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" id="tabToday">היום</div>
+    <div class="tab" id="tabHistory">היסטוריה</div>
+  </div>
+</div>
+<div id="todayHeaderExtra" class="topbar-extra">
+  <div class="stars-row" id="starsRow">
+    <div class="stars-half stars-half-fixed">
+      <div class="stars-half-label">היום</div>
+      <div class="pct-ring-wrap daily-ring-wrap">
+        <svg class="pct-ring" viewBox="0 0 40 40">
+          <circle class="pct-ring-track" cx="20" cy="20" r="16"></circle>
+          <circle class="pct-ring-fill" id="pctRingFill" cx="20" cy="20" r="16"></circle>
+        </svg>
+        <div class="pct-ring-label" id="progressPct">0%</div>
+      </div>
+    </div>
+    <div class="stars-row-bonus-trigger" id="bonusTrigger">
+      <div class="stars-half stars-half-grow">
+        <div class="stars-half-label">כוכבים</div>
+        <div class="stars-today-icons" id="starsTodayIcons"></div>
+      </div>
+      <div class="stars-half stars-half-fixed">
+        <div class="stars-half-label">השבוע</div>
+        <div class="pct-ring-wrap weekly-ring-wrap">
+          <svg class="pct-ring" viewBox="0 0 40 40">
+            <circle class="pct-ring-track" cx="20" cy="20" r="16"></circle>
+            <circle class="pct-ring-fill weekly-ring-fill" id="weeklyRingFill" cx="20" cy="20" r="16"></circle>
+          </svg>
+          <div class="pct-ring-label" id="weeklyRingLabel">0</div>
+        </div>
+      </div>
+      <div class="stars-row-chevron">›</div>
+    </div>
+  </div>
+</div>
+<div class="mode-badge" id="modeBadge"></div>
+
+<div id="completeBanner"></div>
+<div class="content notebook-bg" id="content"></div>
+<div class="celebration-overlay" id="celebrationOverlay"></div>
+<div class="bonus-overlay" id="bonusOverlay"></div>
+
+<div class="footer" dir="ltr">DayCheck · v1.03.033 · built by Abba</div>
+
+<script>
+/* ============================================================
+   FIREBASE CONFIG
+   Fill in real values to enable live sync.
+   Until then the app runs in local-only mode (localStorage).
+   ============================================================ */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDGcJbXYEidn6urbh6HQULXmBAVBpcWqxU",
+  authDomain: "daycheck-kid.firebaseapp.com",
+  projectId: "daycheck-kid",
+  storageBucket: "daycheck-kid.firebasestorage.app",
+  messagingSenderId: "598515090687",
+  appId: "1:598515090687:web:dd24f9e4506e098194b8ca"
+};
+const HOUSEHOLD = new URLSearchParams(location.search).get('h') || 'home1';
+const KID       = new URLSearchParams(location.search).get('kid') || 'kid1';
+const KID_NAME  = new URLSearchParams(location.search).get('name') || 'הילד/ה';
+
+/* ============================================================
+   TASKS — every task applies every day; if something doesn't
+   apply on a given day (e.g. school-only items on weekends), the
+   kid skips it rather than the list filtering it out. `days` is
+   still supported by applicableTasks() below for any task that
+   genuinely never applies on certain days, but nothing currently
+   uses it. `over` = per-day label override, for values that
+   actually change day to day (the activity slot), not for
+   presence/absence.
+   ============================================================ */
+const BLOCKS = [
+  {id:'morning', label:'בוקר', sub:'עד היציאה לבי״ס', endH:8, endM:0},
+  {id:'noon',    label:'צהריים', sub:'עד 16:00', endH:16, endM:0},
+  {id:'afternoon', label:'אחה"צ', sub:'עד 19:30', endH:19, endM:30},
+  {id:'evening', label:'ערב', sub:'עד שעת שינה', endH:23, endM:59}
+];
+
+const TASKS = [
+  {id:'wake_up', block:'morning', label:'השכמה עצמאית'},
+  {id:'bathroom_am', block:'morning', label:'שירותים + לשטוף פנים'},
+  {id:'breakfast', block:'morning', label:'ארוחת בוקר'},
+  {id:'brush_am', block:'morning', label:'צחצוח שיניים'},
+  {id:'get_dressed', block:'morning', label:'להתלבש'},
+  {id:'comb_am', block:'morning', label:'להסתרק'},
+  {id:'bag_ready', block:'morning', label:'לוודא שהתיק לבי"ס מוכן (לוודא מערכת)'},
+  {id:'bag_food', block:'morning', label:'לשים אוכל ושתיה בתיק'},
+  {id:'tidy_am', block:'morning', label:'לסדר מיטה, שולחן עבודה ולוודא ארון סגור'},
+  {id:'clean_bathroom_am', block:'morning', label:'לוודא ניקיון מקלחת ושירותים'},
+  {id:'shoes_coat', block:'morning', label:'נעליים ; מעיל/קרם הגנה ; כובע'},
+  {id:'keys_bag', block:'morning', label:"לשים מפתחות בתיק"},
+  {id:'double_check', block:'morning', label:"דאבל צ'ק"},
+  {id:'leave_on_time', block:'morning', label:'לצאת להסעה בזמן (07:05) ולעדכן את אבאמא'},
+
+  {id:'keys_home', block:'noon', label:'לשים מפתחות במקום'},
+  {id:'wash_lunchbox', block:'noon', label:'לרוקן ולשטוף קופסת אוכל ובקבוק שתיה'},
+  {id:'bag_room', block:'noon', label:'לשים / לוודא שהתיק בחדר'},
+  {id:'pet_water', block:'noon', label:"למלא מים לג'ינג'ר"},
+  {id:'lunch', block:'noon', label:'לאכול צהריים (מנה עיקרית + תוספת)'},
+  {id:'dishwasher_noon', block:'noon', label:'להכניס כלים למדיח'},
+
+  {id:'homework', block:'afternoon', label:'הכנת שיעורים ומטלות לימודיות + סידור יומן'},
+  {id:'test_prep', block:'afternoon', label:'התכוננות למבחן (אם נדרש)'},
+  {id:'prep_tomorrow', block:'afternoon', label:'לסדר מערכת + לוודא הכנת כל השיעורים למחר'},
+  {id:'shake_bag', block:'afternoon', label:'לנער תיק (בחוץ) ולרוקן מלכלוך'},
+  {id:'activity', block:'afternoon', label:'חוגים'},
+
+  {id:'pet_food_pm', block:'evening', label:"לשים לג'ינג'ר אוכל ומים"},
+  {id:'shower', block:'evening', label:'מקלחת + להסתרק'},
+  {id:'brush_pm', block:'evening', label:'צחצוח שיניים'},
+  {id:'tidy_pm', block:'evening', label:'סידור חדר שינה (כביסה + בגדים מפוזרים)'},
+  {id:'clean_bathroom_pm', block:'evening', label:'לוודא ניקיון מקלחת ושירותים'},
+  {id:'keys_check', block:'evening', label:'לוודא שהמפתחות במקום'},
+  {id:'dinner', block:'evening', label:'ארוחת ערב (פחמימות, חלבון וירק)'},
+  {id:'clothes_tomorrow', block:'evening', label:'להכין בגדים ליום הלימודים הבא'},
+  {id:'sandwich', block:'evening', label:'בחירת כריך למחר'},
+  {id:'phone_charge', block:'evening', label:'לשים טלפון בעמדת טעינה בפינת אוכל'},
+  {id:'bedtime', block:'evening', label:'ללכת לישון בזמן'},
+];
+
+/* ============================================================
+   BONUS TASKS — stars. Not time-based, not tied to any block:
+   these are extra, optional contributions (helping the family,
+   not personal daily routine), each worth a fixed star value.
+   Values can be fractional (e.g. 0.5).
+   ============================================================ */
+const BONUS_TASKS = [
+  {id:'laundry_fold', label:'קיפול וסידור כביסה', stars:2},
+  {id:'recycle_bottles', label:'פינוי בקבוקים למחזור', stars:2},
+  {id:'shoe_cabinet', label:'סידור ארון נעליים', stars:2},
+  {id:'hang_laundry', label:'לתלות כביסה', stars:1},
+  {id:'spread_laundry', label:'פיזור כביסה בחדרים', stars:1},
+  {id:'dishwasher_bonus', label:'סידור / ריקון מדיח', stars:1},
+  {id:'podcast_bonus', label:'בונוס השכלה / האזנה לפודקאסט מעניין', stars:1},
+  {id:'kitchen_tidy', label:'קיפול וסידור מטבח, אי ופינת אוכל', stars:1},
+  {id:'trash', label:'לזרוק אשפה', stars:1},
+  {id:'sandwiches_school', label:'הכנת כריכים לבי"ס', stars:1},
+  {id:'order_arrange', label:'לסדר משלוח', stars:0.5},
+  {id:'dog_bowls', label:"ניקוי קערות אוכל של ג'ינג'ר", stars:0.5},
+  {id:'note_positive', label:'תרומה חיובית מבית ספר', stars:3},
+  {id:'note_negative', label:'תרומה שלילית מבית ספר', stars:-6},
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+function localDateStr(d){
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+const today = new Date();
+const dow = today.getDay();
+const dateKey = localDateStr(today);
+function weekKeyFor(d){
+  const sunday = new Date(d);
+  sunday.setDate(d.getDate() - d.getDay());
+  return localDateStr(sunday);
+}
+const weekKey = weekKeyFor(today);
+const WEEKLY_STAR_GOAL = 15;
+// Continuity with the paper/Excel version this app replaced — not a
+// calendar week number, a "how long have we been doing this" counter.
+// PRIOR_WEEKS = weeks tracked on paper before switching to the app;
+// the app's own week count starts fresh from 1 on top of that.
+const PRIOR_WEEKS = 20;
+const APP_START_WEEK_KEY = '2026-07-05'; // Sunday of the first week using the app
+function parseDateKey(key){
+  const [y,m,d] = key.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+function weeksSinceAppStartFor(wk){
+  const diffDays = Math.round((parseDateKey(wk) - parseDateKey(APP_START_WEEK_KEY)) / (1000*60*60*24));
+  return Math.max(1, Math.floor(diffDays/7) + 1);
+}
+function weeksSinceAppStart(){
+  return weeksSinceAppStartFor(weekKey);
+}
+const appWeekNumber = weeksSinceAppStart();
+
+let state = {}; // taskId -> {status:'done'|'skip'|'missed', ts:ISOstring, late:bool}
+let bonusState = {}; // bonusTaskId -> {earned:true, ts:ISOstring}
+let weeklyStars = 0;
+let firestoreDocRef = null;
+let weeklyDocRef = null;
+let usingFirebase = false;
+
+function currentActiveBlockId(){
+  const now = new Date();
+  for(const b of BLOCKS){
+    const cutoff = new Date(now); cutoff.setHours(b.endH, b.endM, 0, 0);
+    if(now <= cutoff) return b.id;
+  }
+  return BLOCKS[BLOCKS.length-1].id;
+}
+let expandedBlocks = new Set([currentActiveBlockId()]);
+function animateBlockClose(blockId, after){
+  const el = document.querySelector(`[data-block-items="${blockId}"]`);
+  if(!el){ if(after) after(); return; }
+  el.style.maxHeight = el.scrollHeight + 'px';
+  requestAnimationFrame(()=>{
+    el.style.maxHeight = '0px';
+    setTimeout(()=>{ if(after) after(); }, 360);
+  });
+}
+function animateBlockOpen(blockId){
+  requestAnimationFrame(()=>{
+    const el = document.querySelector(`[data-block-items="${blockId}"]`);
+    if(!el) return;
+    const target = el.scrollHeight; // measurable even while visually clipped at 0
+    requestAnimationFrame(()=>{ el.style.maxHeight = target + 'px'; });
+  });
+}
+// One arc segment per task in the block, colored by status — the same
+// idea as the old full-day segmented bar, just wrapped into a small
+// ring that sits next to the block's name instead of a separate bar
+// spanning the whole header.
+function buildBlockRingSVG(items){
+  const r = 13, circumference = 2 * Math.PI * r;
+  const n = items.length || 1;
+  const segLen = circumference / n;
+  const gap = segLen * 0.14;
+  const arcLen = Math.max(0, segLen - gap);
+  let cumulative = 0;
+  let segsHtml = '';
+  items.forEach(t=>{
+    const s = state[t.id];
+    const color = !s ? 'var(--paper-edge)' :
+      s.status==='done' ? 'var(--done)' :
+      s.status==='missed' ? 'var(--miss)' :
+      s.status==='skip' ? 'var(--skip)' : 'var(--paper-edge)';
+    const dashOffset = -(cumulative + gap/2);
+    segsHtml += `<circle class="block-ring-seg" cx="16" cy="16" r="${r}" style="stroke:${color};stroke-dasharray:${arcLen} ${circumference-arcLen};stroke-dashoffset:${dashOffset}"></circle>`;
+    cumulative += segLen;
+  });
+  return `
+    <div class="block-ring-wrap">
+      <svg class="block-ring" viewBox="0 0 32 32">
+        <circle class="block-ring-track" cx="16" cy="16" r="${r}"></circle>
+        ${segsHtml}
+      </svg>
+    </div>`;
+}
+function toggleBlock(blockId){
+  vibrate(10);
+  if(expandedBlocks.has(blockId)){
+    animateBlockClose(blockId, ()=>{
+      expandedBlocks.delete(blockId);
+      render();
+    });
+  } else {
+    render(); // rebuilds with this block still closed (not yet in expandedBlocks) — the starting point to animate from
+    expandedBlocks.add(blockId);
+    animateBlockOpen(blockId);
+  }
+}
+
+function vibrate(pattern){
+  if(navigator.vibrate){ try{ navigator.vibrate(pattern); }catch(e){} }
+}
+
+let blockWasResolved = {};
+let dayWasComplete = false;
+function showCelebration(emoji, title, sub, opts={}){
+  const overlay = document.getElementById('celebrationOverlay');
+  const big = !!opts.big;
+  overlay.innerHTML = `
+    <div class="celebration-card${big?' big':''}">
+      <div class="celebration-emoji">${emoji}</div>
+      <div class="celebration-title">${title}</div>
+      <div class="celebration-sub">${sub}</div>
+      <button class="celebration-ok" type="button">אישור</button>
+    </div>`;
+  overlay.classList.add('show');
+  vibrate(big ? [30,50,30,50,30] : [20,40,20]);
+  overlay.querySelector('.celebration-ok').addEventListener('click', ()=>{
+    overlay.classList.remove('show');
+    if(opts.onConfirm) opts.onConfirm();
+  });
+}
+
+function applicableTasks(){
+  return TASKS.filter(t => !t.days || t.days.includes(dow));
+}
+function tasksForDow(d){
+  return TASKS.filter(t => !t.days || t.days.includes(d));
+}
+function taskLabel(t){
+  return (t.over && t.over[dow]) ? t.over[dow] : t.label;
+}
+function blockOf(id){ return BLOCKS.find(b=>b.id===id); }
+
+function isLate(block){
+  const now = new Date();
+  const cutoff = new Date(now); cutoff.setHours(block.endH, block.endM, 0, 0);
+  return now > cutoff;
+}
+function formatTime(iso){
+  const d = new Date(iso);
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+
+function setStatus(taskId, status){
+  const t = TASKS.find(x=>x.id===taskId);
+  const block = blockOf(t.block);
+  const entry = {status, ts:new Date().toISOString(), late: status==='done' ? isLate(block) : false};
+  state[taskId] = entry;
+  vibrate(15);
+  render();
+  persist();
+}
+function toggleSkip(taskId){
+  const cur = state[taskId];
+  if(cur && cur.status==='skip'){ delete state[taskId]; vibrate(15); render(); persist(); return; }
+  setStatus(taskId, 'skip');
+}
+function toggleMissed(taskId){
+  const cur = state[taskId];
+  if(cur && cur.status==='missed'){ delete state[taskId]; vibrate(15); render(); persist(); return; }
+  setStatus(taskId, 'missed');
+}
+function toggleDoneFixed(taskId){
+  const cur = state[taskId];
+  if(cur && cur.status==='done'){ delete state[taskId]; vibrate(15); render(); persist(); return; }
+  setStatus(taskId, 'done');
+}
+
+function toggleBonus(bonusId){
+  const b = BONUS_TASKS.find(x=>x.id===bonusId);
+  const cur = bonusState[bonusId];
+  let delta = 0;
+  if(cur && cur.earned){ delete bonusState[bonusId]; delta = -b.stars; }
+  else { bonusState[bonusId] = {earned:true, ts:new Date().toISOString()}; delta = b.stars; }
+  vibrate(15);
+  weeklyStars = Math.max(0, weeklyStars + delta);
+  persistWeekly();
+  render();
+  updateBonusModalIfOpen();
+  persist();
+}
+function starsEarnedToday(){
+  return BONUS_TASKS.reduce((sum,b)=> sum + (bonusState[b.id] && bonusState[b.id].earned ? b.stars : 0), 0);
+}
+// Generalized versions of the above, for computing a past day's numbers
+// from its saved data rather than the live in-memory state. This shows
+// the kid's own raw numbers, same math as "today" — it does not know
+// about anything the parent may have voided/rejected on review; that
+// distinction lives only in the parent app, on purpose (this view stays
+// simple: "here's what I reported", not "here's the verified score").
+function simpleStatsFor(taskState, dowForDay){
+  const tasks = tasksForDow(dowForDay);
+  const denom = tasks.filter(t => !(taskState[t.id] && taskState[t.id].status==='skip')).length;
+  const done  = tasks.filter(t => taskState[t.id] && taskState[t.id].status==='done').length;
+  const pct = denom ? Math.round(done/denom*100) : 0;
+  return {pct, done, denom};
+}
+function starsFromBonusObj(bonusObj){
+  return BONUS_TASKS.reduce((sum,b)=> sum + (bonusObj[b.id] && bonusObj[b.id].earned ? b.stars : 0), 0);
+}
+function earnedBonusItemsFromObj(bonusObj){
+  return BONUS_TASKS.filter(b => bonusObj[b.id] && bonusObj[b.id].earned);
+}
+// Same vector star icons as the header's stars-today display (see
+// starSVG/starIconsHTML below) — negative values (the school "negative
+// note" item) fall back to plain text since there's no sensible way to
+// render a negative count of star icons.
+function starIconsForItem(n){
+  if(n < 0) return `<span class="history-star-neg">${n}⭐</span>`;
+  const full = Math.floor(n);
+  const hasHalf = n % 1 !== 0;
+  const icons = starSVG('full').repeat(full) + (hasHalf ? starSVG('half') : '');
+  return icons || starSVG('empty');
+}
+
+/* ============================================================
+   RENDER
+   Progress % = done / (all applicable tasks minus skipped ones).
+   Skipping never inflates or hurts the score — it simply removes
+   the task from the calculation entirely.
+   ============================================================ */
+function isDayComplete(tasks){
+  return tasks.every(t => state[t.id] && state[t.id].status);
+}
+
+function render(){
+  if(kidActiveTab !== 'today') return; // background listeners (weekly stars, task sync) can fire while history is open — this view is today-only
+  const tasks = applicableTasks();
+  const content = document.getElementById('content');
+  content.innerHTML = '';
+
+  const denom = tasks.filter(t => !(state[t.id] && state[t.id].status==='skip')).length;
+  const done  = tasks.filter(t => state[t.id] && state[t.id].status==='done').length;
+  const pct = denom ? Math.round(done/denom*100) : 0;
+  document.getElementById('progressPct').textContent = pct+'%';
+  const ringCircumference = 2 * Math.PI * 16;
+  const ringFill = document.getElementById('pctRingFill');
+  ringFill.style.strokeDasharray = ringCircumference;
+  ringFill.style.strokeDashoffset = ringCircumference * (1 - pct/100);
+
+  const banner = document.getElementById('completeBanner');
+  const dayComplete = isDayComplete(tasks);
+  if(dayComplete){
+    banner.innerHTML = `<div class="complete-banner">🎉 סיימת את היום! ממתין לאישור ההורים</div>`;
+    if(!dayWasComplete){
+      showCelebration('🏆', 'סיימת את כל המשימות היום!', 'כל הכבוד, יום מעולה!', {big:true});
+    }
+  } else {
+    banner.innerHTML = '';
+  }
+  dayWasComplete = dayComplete;
+
+  BLOCKS.forEach(block=>{
+    const items = tasks.filter(t=>t.block===block.id);
+    if(!items.length) return;
+    const blockDenom = items.filter(t => !(state[t.id] && state[t.id].status==='skip')).length;
+    const blockDone  = items.filter(t => state[t.id] && state[t.id].status==='done').length;
+    const isOpen = expandedBlocks.has(block.id);
+
+    const blockResolved = items.every(t => state[t.id] && state[t.id].status);
+    if(blockResolved && !blockWasResolved[block.id]){
+      if(!dayComplete){
+        showCelebration('🎉', `${block.label} הושלם!`, 'כל הכבוד, ממשיכים הלאה!', {
+          onConfirm: ()=>{
+            animateBlockClose(block.id, ()=>{
+              expandedBlocks.delete(block.id);
+              let nextId = null;
+              const idx = BLOCKS.findIndex(b=>b.id===block.id);
+              for(let i=idx+1; i<BLOCKS.length; i++){
+                const nextItems = tasks.filter(t=>t.block===BLOCKS[i].id);
+                if(nextItems.length){ nextId = BLOCKS[i].id; break; }
+              }
+              render();
+              if(nextId){
+                expandedBlocks.add(nextId);
+                animateBlockOpen(nextId);
+              }
+            });
+          }
+        });
+      }
+    }
+    blockWasResolved[block.id] = blockResolved;
+
+    const section = document.createElement('div');
+    section.className = 'section';
+    const header = document.createElement('div');
+    header.className = 'section-header';
+    header.innerHTML = `
+      <div class="section-header-row">
+        <div class="section-header-left">
+          ${buildBlockRingSVG(items)}
+          <div>
+            <div class="section-title">${block.label}</div>
+            <div class="section-sub">${block.sub}</div>
+          </div>
+        </div>
+        <div class="section-meta">
+          <div class="section-count">${blockDone}/${blockDenom}</div>
+          <div class="section-chevron">${isOpen ? '▾' : '◂'}</div>
+        </div>
+      </div>`;
+    header.addEventListener('click', ()=>toggleBlock(block.id));
+    section.appendChild(header);
+
+    const itemsWrap = document.createElement('div');
+    itemsWrap.className = 'section-items';
+    itemsWrap.dataset.blockItems = block.id;
+    items.forEach(t=>{
+      const s = state[t.id];
+      const status = s ? s.status : '';
+      const div = document.createElement('div');
+      div.className = 'item' + (status ? ' '+status : '');
+      const subLine = `<div class="item-sub-line">${s ? `<span class="item-time">${formatTime(s.ts)}</span>` : ''}${(s && s.status==='done' && s.late) ? '<span class="item-late">⚠ סומן באיחור</span>' : ''}</div>`;
+      div.innerHTML = `
+        <div class="item-check"><span class="mark"></span></div>
+        <div class="item-text">${taskLabel(t)}${subLine}</div>
+        <div class="item-actions">
+          <span class="item-link miss-link${status==='missed'?' active':''}" data-a="miss">לא ביצעתי ✕</span>
+          <span class="item-link skip-link${status==='skip'?' active':''}" data-a="skip">דילוג ↷</span>
+        </div>`;
+      div.addEventListener('click', ()=>toggleDoneFixed(t.id));
+      div.querySelector('[data-a="skip"]').addEventListener('click', (e)=>{e.stopPropagation();toggleSkip(t.id);});
+      div.querySelector('[data-a="miss"]').addEventListener('click', (e)=>{e.stopPropagation();toggleMissed(t.id);});
+      itemsWrap.appendChild(div);
+    });
+    section.appendChild(itemsWrap);
+    content.appendChild(section);
+    itemsWrap.style.maxHeight = isOpen ? 'none' : '0px';
+  });
+
+  // stars badge in the header (not a trigger card in the scroll)
+  // is the single, always-visible entry point into bonus tasks.
+  const starsTotal = starsEarnedToday();
+  document.getElementById('starsTodayIcons').innerHTML = starIconsHTML(starsTotal);
+  document.getElementById('weeklyRingLabel').textContent = weeklyStars;
+  const weeklyPctHeader = Math.min(100, weeklyStars/WEEKLY_STAR_GOAL*100);
+  const weeklyRingFill = document.getElementById('weeklyRingFill');
+  weeklyRingFill.style.strokeDasharray = ringCircumference;
+  weeklyRingFill.style.strokeDashoffset = ringCircumference * (1 - weeklyPctHeader/100);
+}
+
+const STAR_PATH = "M12 2.5l2.6 5.62 6.15.9-4.45 4.37 1.05 6.14L12 16.6l-5.35 2.93 1.05-6.14L3.25 9.02l6.15-.9L12 2.5z";
+function starSVG(kind){ // 'full' | 'half' | 'empty' — flat fills only, no stroke,
+  // so every state shares the exact same path bounds and truly matches in size.
+  const paleFill = `<path d="${STAR_PATH}" fill="rgba(209,166,58,.28)"/>`;
+  const fullFill = `<path d="${STAR_PATH}" fill="#d1a63a"/>`;
+  const halfFill = `<defs><clipPath id="halfStarClip"><rect x="12" y="0" width="12" height="24"/></clipPath></defs><path d="${STAR_PATH}" fill="#d1a63a" clip-path="url(#halfStarClip)"/>`;
+  const inner = kind==='full' ? fullFill : kind==='half' ? (paleFill+halfFill) : paleFill;
+  return `<svg class="star-icon" viewBox="0 0 24 24" width="16" height="16">${inner}</svg>`;
+}
+function starIconsHTML(total){
+  const cap = 5;
+  const exceeds = total > cap;
+  const full = Math.floor(Math.min(total, cap));
+  const hasHalf = (total % 1 !== 0) && !exceeds;
+  let icons = starSVG('full').repeat(full) + (hasHalf ? starSVG('half') : '');
+  if(!icons) icons = starSVG('empty');
+  if(exceeds){
+    icons += `<span class="stars-plus-mark">+</span><span class="stars-exact">(${total})</span>`;
+  }
+  return icons;
+}
+
+let bonusModalOpen = false;
+
+function bonusStarLabel(stars){
+  return stars >= 0 ? `☆ ×${stars}` : `⭐ ${stars}`;
+}
+
+function buildBonusModalHTML(){
+  let itemsHtml = '';
+  BONUS_TASKS.forEach(b=>{
+    const earned = bonusState[b.id] && bonusState[b.id].earned;
+    const special = b.id==='note_positive' ? ' bonus-item-positive' : b.id==='note_negative' ? ' bonus-item-negative' : '';
+    const mark = b.id==='note_negative' ? '!' : '✓';
+    itemsHtml += `
+      <div class="bonus-item${earned?' earned':''}${special}" data-bonus-id="${b.id}">
+        <div class="bonus-check"><span class="mark">${mark}</span></div>
+        <div class="bonus-text">${b.label}</div>
+        <div class="bonus-stars">${bonusStarLabel(b.stars)}</div>
+      </div>`;
+  });
+  return `
+    <div class="bonus-modal">
+      <div class="bonus-modal-handle"></div>
+      <div class="bonus-modal-head">
+        <div class="bonus-modal-title">⭐ משימות בונוס</div>
+      </div>
+      <div class="bonus-modal-list" id="bonusModalList">${itemsHtml}</div>
+      <button class="bonus-modal-close" type="button">סגור</button>
+    </div>`;
+}
+
+// Tapping the trigger while the curtain is already open closes it —
+// standard toggle behavior for a disclosure control, and avoids
+// replaying the roll-down animation on every repeat tap.
+function toggleBonusModal(){
+  if(bonusModalOpen) closeBonusModal();
+  else openBonusModal();
+}
+
+function openBonusModal(){
+  bonusModalOpen = true;
+  const overlay = document.getElementById('bonusOverlay');
+  const headerRect = document.getElementById('todayHeaderExtra').getBoundingClientRect();
+  const availableHeight = window.innerHeight - headerRect.bottom;
+  const targetHeight = Math.max(200, availableHeight * 0.8); // between the old near-full-screen version and the last one that was too short
+  overlay.style.top = headerRect.bottom + 'px';
+  overlay.innerHTML = buildBonusModalHTML();
+  overlay.querySelectorAll('.bonus-item[data-bonus-id]').forEach(row=>{
+    row.addEventListener('click', ()=>toggleBonus(row.dataset.bonusId));
+  });
+  overlay.querySelector('.bonus-modal-close').addEventListener('click', closeBonusModal);
+  overlay.classList.add('show'); // backdrop fades in right away
+  requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>{
+      const modal = overlay.querySelector('.bonus-modal');
+      if(modal){
+        modal.style.setProperty('--modal-target-h', targetHeight + 'px');
+        modal.classList.add('open'); // roll down, after the zero-height state has painted
+      }
+    });
+  });
+}
+
+function closeBonusModal(){
+  bonusModalOpen = false;
+  const overlay = document.getElementById('bonusOverlay');
+  const modal = overlay.querySelector('.bonus-modal');
+  if(modal) modal.classList.remove('open'); // roll up first, backdrop stays put so the motion reads clearly
+  setTimeout(()=>{
+    overlay.classList.remove('show'); // then fade the backdrop, roll-up already finished
+    setTimeout(()=>{ if(!bonusModalOpen) overlay.innerHTML=''; }, 260);
+  }, 460);
+}
+
+// Called after any bonus toggle: updates numbers/earned-state inside an
+// already-open curtain in place, without rebuilding it (which would
+// strip the .open class and replay the roll-down animation every tap).
+function updateBonusModalIfOpen(){
+  if(!bonusModalOpen) return;
+  const overlay = document.getElementById('bonusOverlay');
+  BONUS_TASKS.forEach(b=>{
+    const row = overlay.querySelector(`.bonus-item[data-bonus-id="${b.id}"]`);
+    if(!row) return;
+    row.classList.toggle('earned', !!(bonusState[b.id] && bonusState[b.id].earned));
+  });
+}
+
+/* ============================================================
+   HISTORY TAB — read-only. A day only shows up here once the parent
+   has reviewed and closed it (same "today → לבדיקה → היסטוריה"
+   pipeline as the parent app) — never a day still pending review,
+   and never today itself. Grouped by week, most recent week open by
+   default; each week shows a combined %/star summary computed the
+   correct way — sum of done over sum of applicable across the whole
+   week, not an average of daily percentages.
+   ============================================================ */
+let kidActiveTab = 'today';
+let expandedHistoryWeeks = new Set();
+function dayLocalKeyFor(dk){ return `checklist_${HOUSEHOLD}_${KID}_${dk}`; }
+function overridesLocalKeyFor(dk){ return `parentoverrides_${HOUSEHOLD}_${KID}_${dk}`; }
+
+function goToTodayTab(){
+  kidActiveTab = 'today';
+  document.getElementById('tabHistory').classList.remove('active');
+  document.getElementById('tabToday').classList.add('active');
+  document.getElementById('todayHeaderExtra').style.display = '';
+  document.getElementById('completeBanner').style.display = '';
+  document.getElementById('content').classList.add('notebook-bg');
+  render();
+}
+function goToHistoryTab(){
+  if(bonusModalOpen) closeBonusModal();
+  kidActiveTab = 'history';
+  document.getElementById('tabToday').classList.remove('active');
+  document.getElementById('tabHistory').classList.add('active');
+  document.getElementById('todayHeaderExtra').style.display = 'none';
+  document.getElementById('completeBanner').style.display = 'none';
+  document.getElementById('content').classList.remove('notebook-bg');
+  renderHistoryTab();
+}
+
+function groupHistoryByWeek(rows){
+  const weeks = new Map();
+  rows.forEach(r=>{
+    if(!weeks.has(r.weekKey)) weeks.set(r.weekKey, {weekKey:r.weekKey, days:[], done:0, denom:0, stars:0});
+    const w = weeks.get(r.weekKey);
+    w.days.push(r);
+    w.done += r.done;
+    w.denom += r.denom;
+    w.stars += r.stars;
+  });
+  return [...weeks.values()]
+    .map(w=>({...w, days: [...w.days].sort((a,b)=>a.date.localeCompare(b.date)), pct: w.denom ? Math.round(w.done/w.denom*100) : 0}))
+    .sort((a,b)=> b.weekKey.localeCompare(a.weekKey));
+}
+
+let cachedHistoryRows = null;
+let historyDefaultOpened = false;
+let expandedHistoryDays = new Set(); // dates whose star-detail list is expanded (collapsed by default)
+
+function renderHistoryTab(){
+  const content = document.getElementById('content');
+  content.innerHTML = `<div class="history-empty">טוען...</div>`;
+  loadHistoryDays(rows=>{
+    if(kidActiveTab !== 'history') return; // switched away before the load finished
+    cachedHistoryRows = rows;
+    renderHistoryWeeks(rows);
+  });
+}
+
+// Renders from already-loaded data — used for the initial load AND every
+// expand/collapse toggle, so tapping a week header never re-fetches the
+// whole history from Firestore just to flip one section open or closed.
+function renderHistoryWeeks(rows){
+  const content = document.getElementById('content');
+  content.innerHTML = '';
+  if(!rows.length){
+    content.innerHTML = `<div class="history-empty">עדיין אין ימים בהיסטוריה</div>`;
+    return;
+  }
+  const weeks = groupHistoryByWeek(rows);
+  // Default-open the most recent week only once per session — otherwise
+  // this would re-fire on every render and force that week back open
+  // the instant someone collapses it (impossible to close the top week).
+  if(!historyDefaultOpened && weeks.length){
+    expandedHistoryWeeks.add(weeks[0].weekKey);
+    historyDefaultOpened = true;
+  }
+  weeks.forEach(w=>{
+    const isOpen = expandedHistoryWeeks.has(w.weekKey);
+    const wStart = parseDateKey(w.weekKey);
+    const wEnd = new Date(wStart); wEnd.setDate(wStart.getDate()+6);
+    const rangeStr = `${wStart.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}–${wEnd.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}`;
+
+    const section = document.createElement('div');
+    section.className = 'section';
+    const header = document.createElement('div');
+    header.className = 'section-header';
+    header.innerHTML = `
+      <div class="section-header-row">
+        <div class="section-header-left">
+          <div class="section-title">שבוע ${PRIOR_WEEKS}+${weeksSinceAppStartFor(w.weekKey)}</div>
+          <div class="section-sub">${rangeStr}</div>
+        </div>
+        <div class="section-meta">
+          <div class="section-count">${w.done}/${w.denom}</div>
+          <div class="section-chevron">${isOpen ? '▾' : '◂'}</div>
+        </div>
+      </div>
+      <div class="section-bar-row">
+        <div class="section-bar-track"><div class="section-bar-fill" style="width:${w.pct}%;background:var(--teal);"></div></div>
+        <span class="section-bar-label" style="color:var(--teal-dark);">${w.pct}%</span>
+      </div>
+      <div class="section-bar-row">
+        <div class="section-bar-track"><div class="section-bar-fill" style="width:${Math.max(0, Math.min(100, Math.round(w.stars/WEEKLY_STAR_GOAL*100)))}%;background:var(--gold);"></div></div>
+        <span class="section-bar-label" style="color:var(--gold-dark);">⭐ ${w.stars}</span>
+      </div>`;
+    header.addEventListener('click', ()=>{
+      if(expandedHistoryWeeks.has(w.weekKey)) expandedHistoryWeeks.delete(w.weekKey);
+      else expandedHistoryWeeks.add(w.weekKey);
+      renderHistoryWeeks(cachedHistoryRows);
+    });
+    section.appendChild(header);
+
+    const itemsWrap = document.createElement('div');
+    itemsWrap.className = 'section-items';
+    w.days.forEach(r=>{
+      const d = parseDateKey(r.date);
+      const hasDetail = r.starItems && r.starItems.length;
+      const dayOpen = hasDetail && expandedHistoryDays.has(r.date);
+      const row = document.createElement('div');
+      row.className = 'history-day' + (hasDetail ? ' has-detail' : '');
+      row.innerHTML = `
+        <div class="history-day-main">
+          <div>
+            <div class="history-day-date">${d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}</div>
+            <div class="history-day-weekday">${d.toLocaleDateString('he-IL',{weekday:'long'})}</div>
+          </div>
+          <div class="history-pct">${r.pct}%</div>
+          <div class="history-stars-cell">${r.stars ? `<div class="history-stars">⭐ ${r.stars}</div>` : ''}</div>
+          <div class="history-day-toggle-cell">${hasDetail ? `<div class="history-day-toggle">${dayOpen ? '▾' : '◂'}</div>` : ''}</div>
+        </div>`;
+      if(hasDetail){
+        const starsWrap = document.createElement('div');
+        starsWrap.className = 'history-day-stars-wrap';
+        starsWrap.innerHTML = `<div class="history-day-stars-list">${r.starItems.map(b=>`<div class="history-star-row"><div class="history-star-icons">${starIconsForItem(b.stars)}</div><div class="history-star-label">${b.label}</div></div>`).join('')}</div>`;
+        starsWrap.style.maxHeight = dayOpen ? 'none' : '0px';
+        row.appendChild(starsWrap);
+        row.querySelector('.history-day-main').addEventListener('click', ()=>{
+          if(expandedHistoryDays.has(r.date)) expandedHistoryDays.delete(r.date);
+          else expandedHistoryDays.add(r.date);
+          renderHistoryWeeks(cachedHistoryRows);
+        });
+      }
+      itemsWrap.appendChild(row);
+    });
+    section.appendChild(itemsWrap);
+    content.appendChild(section);
+    itemsWrap.style.maxHeight = isOpen ? 'none' : '0px';
+  });
+}
+
+function loadHistoryDays(callback){
+  const days = [];
+  for(let i=1;i<=60;i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    days.push(localDateStr(d));
+  }
+  if(usingFirebase){
+    const db = firebase.firestore();
+    const coll = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID);
+    Promise.all(days.map(dk=>
+      Promise.all([
+        coll.collection('days').doc(dk).get(),
+        coll.collection('dayOverrides').doc(dk).get()
+      ]).then(([dayDoc, ovDoc])=>{
+        if(!dayDoc.exists || !ovDoc.exists) return null;
+        const ov = ovDoc.data();
+        if(ov.dayStatus !== 'closed') return null;
+        const data = dayDoc.data();
+        const dowForDay = parseDateKey(dk).getDay();
+        const stats = simpleStatsFor(data.tasks || {}, dowForDay);
+        const stars = starsFromBonusObj(data.bonus || {});
+        const starItems = earnedBonusItemsFromObj(data.bonus || {});
+        return {date:dk, weekKey:weekKeyFor(parseDateKey(dk)), ...stats, stars, starItems};
+      })
+    )).then(results=>callback(results.filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date))))
+      .catch(err=>{ console.error('History load failed', err); callback([]); });
+  } else {
+    const rows = days.map(dk=>{
+      const raw = localStorage.getItem(dayLocalKeyFor(dk));
+      if(!raw) return null;
+      const ovRaw = localStorage.getItem(overridesLocalKeyFor(dk));
+      const ov = ovRaw ? JSON.parse(ovRaw) : {};
+      if(ov.dayStatus !== 'closed') return null;
+      let data; try{ data = JSON.parse(raw); }catch(e){ return null; }
+      const dowForDay = parseDateKey(dk).getDay();
+      const stats = simpleStatsFor(data.tasks || {}, dowForDay);
+      const stars = starsFromBonusObj(data.bonus || {});
+      const starItems = earnedBonusItemsFromObj(data.bonus || {});
+      return {date:dk, weekKey:weekKeyFor(parseDateKey(dk)), ...stats, stars, starItems};
+    }).filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
+    callback(rows);
+  }
+}
+
+/* ============================================================
+   PERSISTENCE — Firestore if configured, else localStorage
+   ============================================================ */
+function localKey(){ return `checklist_${HOUSEHOLD}_${KID}_${dateKey}`; }
+function weeklyLocalKey(){ return `weekstars_${HOUSEHOLD}_${KID}_${weekKey}`; }
+
+function persist(){
+  const dayStatus = isDayComplete(applicableTasks()) ? 'pending_review' : 'active';
+  if(usingFirebase && firestoreDocRef){
+    firestoreDocRef.set({
+      date: dateKey, dayOfWeek: dow, tasks: state, bonus: bonusState, dayStatus, updatedAt: new Date().toISOString()
+    }, {merge:false}).catch(err=>console.error('Firestore write failed', err));
+  } else {
+    localStorage.setItem(localKey(), JSON.stringify({tasks: state, bonus: bonusState}));
+  }
+}
+
+function persistWeekly(){
+  if(usingFirebase && weeklyDocRef){
+    weeklyDocRef.set({stars: weeklyStars, weekKey, updatedAt: new Date().toISOString()}, {merge:true})
+      .catch(err=>console.error('Weekly star sync failed', err));
+  } else {
+    localStorage.setItem(weeklyLocalKey(), String(weeklyStars));
+  }
+}
+
+function initLocalMode(){
+  console.log('DayCheck: running in local-only mode — Firebase config not set yet, data saved to this device only.');
+  document.getElementById('modeBadge').textContent = 'מצב מקומי (אותו דפדפן בלבד)';
+  const saved = localStorage.getItem(localKey());
+  if(saved){
+    const parsed = JSON.parse(saved);
+    state = parsed.tasks || {};
+    bonusState = parsed.bonus || {};
+  }
+  const savedWeekly = localStorage.getItem(weeklyLocalKey());
+  weeklyStars = savedWeekly ? parseFloat(savedWeekly) : 0;
+  render();
+}
+
+function initFirebase(){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  firebase.auth().signInAnonymously().then(()=>{
+    try{
+      const db = firebase.firestore();
+      firestoreDocRef = db.collection('households').doc(HOUSEHOLD)
+        .collection('kids').doc(KID)
+        .collection('days').doc(dateKey);
+      weeklyDocRef = db.collection('households').doc(HOUSEHOLD)
+        .collection('kids').doc(KID)
+        .collection('weeks').doc(weekKey);
+      usingFirebase = true;
+      document.getElementById('modeBadge').textContent = 'מסונכרן בזמן אמת';
+      firestoreDocRef.onSnapshot(doc=>{
+        if(doc.exists){
+          const data = doc.data();
+          state = data.tasks || {};
+          bonusState = data.bonus || {};
+          render();
+        }
+      }, err=>{
+        console.error('Firestore listen failed, falling back to local mode', err);
+        usingFirebase = false;
+        initLocalMode();
+      });
+      weeklyDocRef.onSnapshot(doc=>{
+        weeklyStars = doc.exists ? (doc.data().stars || 0) : 0;
+        render();
+      }, err=>console.error('Weekly listener failed', err));
+    }catch(e){
+      console.error('Firebase init failed, using local mode', e);
+      initLocalMode();
+    }
+  }).catch(err=>{
+    console.error('Anonymous sign-in failed, using local mode', err);
+    initLocalMode();
+  });
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+document.title = `DailyChecklist · ${KID_NAME}`;
+document.getElementById('appTitle').textContent = `DailyChecklist · ${KID_NAME}`;
+document.getElementById('dateLabel').textContent =
+  today.toLocaleDateString('he-IL', {weekday:'long', day:'numeric', month:'numeric'}) +
+  ` · [שבוע ${PRIOR_WEEKS}+${appWeekNumber}]`;
+document.getElementById('bonusTrigger').addEventListener('click', toggleBonusModal);
+document.getElementById('tabToday').addEventListener('click', goToTodayTab);
+document.getElementById('tabHistory').addEventListener('click', goToHistoryTab);
+
+const isPlaceholderConfig = FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY';
+if(isPlaceholderConfig){
+  initLocalMode();
+} else {
+  render();
+}
+</script>
+
+<!-- Load Firebase SDK only if config looks real; script tags added dynamically to avoid errors when unconfigured -->
+<script>
+(function(){
+  if(FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY') return;
+  const s1 = document.createElement('script');
+  s1.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js';
+  s1.onload = function(){
+    const s2 = document.createElement('script');
+    s2.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js';
+    s2.onload = function(){
+      const s3 = document.createElement('script');
+      s3.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js';
+      s3.onload = initFirebase;
+      document.head.appendChild(s3);
+    };
+    document.head.appendChild(s2);
+  };
+  document.head.appendChild(s1);
+})();
+</script>
+
+</body>
+</html>
