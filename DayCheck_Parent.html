@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.038
+     DayCheck_Parent · v1.03.044
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -566,6 +566,48 @@
                  actually already reviewed) — it just makes the edit
                  visible instead of silent. reopenForReview() still
                  exists as a separate, heavier path for larger revisits.
+     1.03.039 — moved the ✎ "edited after close" mark: it was tacked
+                 onto the % column, which is a fixed 48px grid cell —
+                 "75%✎" wrapped the icon onto its own line under the
+                 percent instead of sitting inline. Moved it next to the
+                 date instead (small, teal, own span), where there's
+                 room and it reads more like "this day was touched"
+                 rather than crowding the score itself.
+     1.03.040 — no changes in this file. Bumped to stay in sync: the
+                 kid app's history now applies review overrides
+                 (reject/void) to its own %, matching what this app
+                 already computes — see DayCheck_Kid.html.
+     1.03.041 — mirrors the kid app's new weekly practice goals
+                 (piano/violin). Added the two practice tasks and
+                 PRACTICE_TASKS config; computeDayStats now excludes
+                 block:'practice' from the completion percentage
+                 (perBlock is only ever built from BLOCKS, so counting
+                 practice tasks there would have thrown). Day detail
+                 shows a read-only practice section (same reject-
+                 toggle as any other task) below the phase blocks, and
+                 a dot-progress row in the summary area mirroring the
+                 kid app's header banner — loaded from the same weekly
+                 doc as the star total (loadWeeklyStars), read-only
+                 here same as everything else in this app. Known gap:
+                 rejecting a practice task doesn't roll back its
+                 weekly dot count, since that count lives on the kid's
+                 device/session and this app never writes to the
+                 weekly doc — same asymmetry that already exists
+                 between bonus-star rejection and the weekly star
+                 total, not a new one introduced here.
+     1.03.042 — mirrors the kid app: dropped the standalone practice-
+                 summary-row and folded the dots inline under the
+                 weekly star card's caption instead, so the summary
+                 area stays three cards tall, not four.
+     1.03.043 — no changes in this file. Bumped to stay in sync: the
+                 kid app's header row was reworked (single star icon
+                 + count instead of icon row, dividers between
+                 groups) — this app's own star/practice display was
+                 already compact and untouched by that change.
+     1.03.044 — no changes in this file. Bumped to stay in sync: the
+                 kid app narrowed its bonus-curtain tap zone to just
+                 the star badge — this app has no equivalent trigger
+                 to adjust.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -619,6 +661,12 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 .summary-ring-fill{fill:none;stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset .4s ease;}
 .summary-ring-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-weight:700;font-size:14px;color:var(--ink);}
 .summary-caption{font-size:10px;color:var(--ink-faint);font-weight:600;}
+.practice-inline{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:4px;}
+.practice-instrument{display:flex;align-items:center;gap:3px;}
+.practice-emoji{font-size:11px;line-height:1;}
+.practice-dots{display:flex;align-items:center;gap:2.5px;}
+.practice-dot{width:6px;height:6px;border-radius:50%;background:var(--paper-edge);flex-shrink:0;}
+.practice-dot.filled{background:var(--gold);box-shadow:0 0 3px rgba(209,166,58,.5);}
 
 .day-actions{display:flex;gap:8px;margin-bottom:14px;}
 .btn-void-day{
@@ -711,6 +759,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 }
 .queue-day-left{display:flex;flex-direction:column;gap:1px;}
 .queue-day-date{font-size:14px;font-weight:700;color:var(--ink);}
+.history-edited-mark{font-size:11px;color:var(--teal-dark);font-weight:400;margin-inline-start:2px;}
 .queue-day-weekday{font-size:11px;color:var(--ink-faint);}
 .queue-day-right{display:flex;align-items:center;gap:10px;}
 .queue-day-right .history-day-stars{font-size:15px;font-weight:700;font-family:var(--font-mono);}
@@ -789,7 +838,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.038</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.044</div>
 
 <script>
 /* ============================================================
@@ -858,6 +907,17 @@ const TASKS = [
   {id:'sandwich', block:'evening', label:'בחירת כריך למחר'},
   {id:'phone_charge', block:'evening', label:'לשים טלפון בעמדת טעינה בפינת אוכל'},
   {id:'bedtime', block:'evening', label:'ללכת לישון בזמן'},
+
+  {id:'practice_piano', block:'practice', label:'תרגול פסנתר'},
+  {id:'practice_violin', block:'practice', label:'תרגול כינור'},
+];
+// Mirrors the kid app's PRACTICE_TASKS exactly — same ids, same
+// targets. Piano/violin are excluded from computeDayStats' completion
+// percentage; instead tracked as a weekly per-instrument count against
+// a target, synced from the same weekly doc the star total lives in.
+const PRACTICE_TASKS = [
+  {id:'practice_piano', instrument:'piano', emoji:'🎹', label:'פסנתר', target:2},
+  {id:'practice_violin', instrument:'violin', emoji:'🎻', label:'כינור', target:2},
 ];
 const BONUS_TASKS = [
   {id:'laundry_fold', label:'קיפול וסידור כביסה', stars:2},
@@ -908,6 +968,7 @@ let activeTab = 'today';        // 'today' | 'queue' | 'history'
 let viewingDate = todayKey;     // which date's detail is currently loaded
 let currentDayData = {};        // loaded doc for viewingDate
 let weeklyStars = 0;            // running total for viewingDate's week
+let weeklyPractice = {piano:0, violin:0}; // running per-instrument count for viewingDate's week
 let queueDays = [];             // [{date, dayOfWeek, pct, dayStatus}]
 let historyDays = [];           // same shape, but every day regardless of status
 let expandedDate = null;        // date currently expanded inline within the queue list, or null
@@ -959,7 +1020,10 @@ function computeDayStats(dayData, tasks){
   let doneCount=0, denomCount=0;
   const perBlock = {};
   BLOCKS.forEach(b=>perBlock[b.id]={done:0,denom:0,voided:!!blockVoids[b.id]});
-  tasks.forEach(t=>{
+  // Practice tasks (block:'practice') sit outside BLOCKS entirely and
+  // are excluded from the completion percentage — same rule as the
+  // kid app's render()/simpleStatsFor().
+  tasks.filter(t=>t.block!=='practice').forEach(t=>{
     const s = state[t.id];
     if(s && s.status==='skip') return;
     denomCount++;
@@ -1060,12 +1124,28 @@ function loadWeeklyStars(dateKey){
     if(weeklyUnsub) weeklyUnsub();
     const ref = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID).collection('weeks').doc(wk);
     weeklyUnsub = ref.onSnapshot(doc=>{
-      weeklyStars = doc.exists ? (doc.data().stars || 0) : 0;
+      const data = doc.exists ? doc.data() : {};
+      weeklyStars = data.stars || 0;
+      weeklyPractice = Object.assign({piano:0, violin:0}, data.practice || {});
       if(weekKeyFor(viewingDate) === wk) renderContent();
     });
   } else {
     const raw = localStorage.getItem(weeklyLocalKey(wk));
-    weeklyStars = raw ? parseFloat(raw) : 0;
+    weeklyStars = 0;
+    weeklyPractice = {piano:0, violin:0};
+    if(raw){
+      try{
+        const parsed = JSON.parse(raw);
+        if(parsed && typeof parsed === 'object'){
+          weeklyStars = parsed.stars || 0;
+          weeklyPractice = Object.assign({piano:0, violin:0}, parsed.practice || {});
+        } else {
+          weeklyStars = parseFloat(raw) || 0; // legacy plain-number format
+        }
+      }catch(e){
+        weeklyStars = parseFloat(raw) || 0; // legacy plain-number format
+      }
+    }
   }
 }
 
@@ -1524,16 +1604,16 @@ function renderHistoryList(content){
       row.className = 'history-day-card';
       const d = dateFromKey(hd.date);
       const voidedTag = hd.dayVoided ? ' ⚠' : '';
-      const editedTag = hd.editedAfterClose ? ' ✎' : '';
+      const editedTag = hd.editedAfterClose ? ' <span class="history-edited-mark">✎</span>' : '';
       const hasStars = hd.starItems && hd.starItems.length;
       const starsOpen = hasStars && expandedHistoryStars.has(hd.date);
       row.innerHTML = `
         <div class="history-day-main">
           <div class="queue-day-left">
-            <div class="queue-day-date">${d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}</div>
+            <div class="queue-day-date">${d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}${editedTag}</div>
             <div class="queue-day-weekday">${d.toLocaleDateString('he-IL',{weekday:'long'})}</div>
           </div>
-          <div class="queue-pct">${hd.pct}%${voidedTag}${editedTag}</div>
+          <div class="queue-pct">${hd.pct}%${voidedTag}</div>
           <div class="history-day-stars-cell">${hd.stars ? `<div class="history-day-stars${hasStars ? ' has-detail' : ''}">⭐ ${hd.stars}</div>` : ''}</div>
           <div class="history-day-toggle-cell">${hasStars ? `<div class="history-day-toggle">${starsOpen ? '▾' : '◂'}</div>` : ''}</div>
         </div>`;
@@ -1601,6 +1681,12 @@ function renderDayDetail(content, opts){
   // summary row
   const summary = document.createElement('div');
   summary.className = 'summary-row';
+  const practiceDotsHtml = PRACTICE_TASKS.map(p=>{
+    const count = Math.min(weeklyPractice[p.instrument] || 0, p.target);
+    let dots = '';
+    for(let i=0;i<p.target;i++){ dots += `<span class="practice-dot${i<count?' filled':''}"></span>`; }
+    return `<div class="practice-instrument"><span class="practice-emoji">${p.emoji}</span><span class="practice-dots">${dots}</span></div>`;
+  }).join('');
   summary.innerHTML = `
     <div class="summary-card">
       ${ringSVG(stats.pct, '--done', 'dayRing')}
@@ -1615,6 +1701,7 @@ function renderDayDetail(content, opts){
     <div class="summary-card">
       ${ringSVG(Math.min(100, Math.round(weeklyStars/WEEKLY_STAR_GOAL*100)), '--gold', 'weekRing', weeklyStars)}
       <div class="summary-caption">${weeklyStars}/${WEEKLY_STAR_GOAL} השבוע</div>
+      <div class="practice-inline">${practiceDotsHtml}</div>
     </div>`;
   content.appendChild(summary);
 
@@ -1722,6 +1809,43 @@ function renderDayDetail(content, opts){
     content.appendChild(section);
     itemsWrap.style.maxHeight = isOpen ? 'none' : '0px';
   });
+
+  // practice (piano/violin) — fixed, non-collapsible, same row markup
+  // and reject-toggle as regular tasks, but never counted in stats.pct
+  // (computeDayStats excludes block:'practice' entirely).
+  const practiceItems = tasks.filter(t=>t.block==='practice');
+  if(practiceItems.length){
+    const psection = document.createElement('div');
+    psection.className = 'section';
+    const phead = document.createElement('div');
+    phead.className = 'section-header';
+    phead.style.cursor = 'default';
+    phead.innerHTML = `<div class="section-title">🎵 תרגול</div><div class="section-sub">פסנתר / כינור — לא נספר באחוזים, נספר לשבוע</div>`;
+    psection.appendChild(phead);
+    const pitemsWrap = document.createElement('div');
+    pitemsWrap.className = 'section-items';
+    practiceItems.forEach(t=>{
+      const s = (currentDayData.tasks||{})[t.id];
+      const status = s ? s.status : 'pending';
+      const rejected = (currentDayData.taskOverrides||{})[t.id] === 'rejected';
+      const row = document.createElement('div');
+      row.className = 'item ' + (rejected ? 'rejected' : status);
+      const dotIcon = rejected ? '✕' : status==='done' ? '✓' : status==='missed' ? '✕' : status==='skip' ? '–' : '';
+      row.innerHTML = `
+        <div class="status-dot ${rejected?'rejected':status}">${dotIcon}</div>
+        <div class="item-body">
+          <div class="item-label">${t.label}</div>
+          ${s ? `<div class="item-time">${formatTime(s.ts)}</div>` : ''}
+        </div>
+        ${status==='done' ? `<div class="item-reject-toggle" data-reject-toggle="${t.id}">${rejected?'↺':'✕'}</div>` : ''}`;
+      const rejectToggle = row.querySelector('[data-reject-toggle]');
+      if(rejectToggle) rejectToggle.addEventListener('click', ()=>toggleTaskReject(t.id));
+      pitemsWrap.appendChild(row);
+    });
+    psection.appendChild(pitemsWrap);
+    content.appendChild(psection);
+    pitemsWrap.style.maxHeight = 'none';
+  }
 
   // bonus (read-only — kid toggles these from the curtain, including the
   // school-note items which now live as regular entries in BONUS_TASKS)

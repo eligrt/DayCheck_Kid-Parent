@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.038
+     DayCheck_Kid · v1.03.044
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -803,6 +803,83 @@
                  edit, plus a new "edited after close" ✎ indicator) is
                  parent-review-only functionality, contained entirely in
                  DayCheck_Parent.html.
+     1.03.039 — no changes in this file. Bumped to stay in sync: moved
+                 the ✎ mark's position in the parent app's history list.
+     1.03.040 — kid's history now shows the *verified* score instead of
+                 the raw self-report: simpleStatsFor() now takes the
+                 day's overrides (taskOverrides/blockVoids/dayVoided)
+                 and applies them the same way the parent app's
+                 computeDayStats does — a task the parent rejected, a
+                 block they voided, or a whole day they voided no
+                 longer counts as done here either. Previously this view
+                 deliberately ignored all of that (see the old comment:
+                 "here's what I reported", not "here's the verified
+                 score") — changed on purpose now, since a kid seeing a
+                 100% week that Abba actually marked down during review
+                 is worse than the two views disagreeing. Both call
+                 sites in loadHistoryDays() (Firestore + localStorage)
+                 now pass the loaded overrides object through. No
+                 change to "today" — this only affects closed days in
+                 history, which is the only place simpleStatsFor is
+                 used.
+     1.03.041 — added weekly practice goals for piano and violin.
+                 Two new tasks (block:'practice') sit in a fixed,
+                 non-collapsible section beneath the evening block —
+                 marked done/skip/missed exactly like any other task,
+                 but excluded from the daily/weekly completion
+                 percentage everywhere it's computed (render() and
+                 simpleStatsFor()). What counts instead is a running
+                 weekly count of distinct days each was marked done,
+                 tracked in the same weekly doc as the star total
+                 (persistWeekly), against a target of 2 per
+                 instrument. Hitting the target triggers the same
+                 celebration modal used for phase/day completion;
+                 falling short earns nothing, and going past the
+                 target earns nothing extra — deliberately all-or-
+                 nothing, not proportional. A small always-visible dot
+                 row in the header (below the star rings) shows
+                 progress at a glance, same "no navigating needed to
+                 see where things stand" idea as the rest of the
+                 header. Local-storage weekly key format changed from
+                 a plain number to a small JSON object to fit the new
+                 practice counts; old plain-number values already
+                 saved are still read correctly (legacy fallback).
+     1.03.042 — the practice dots no longer get their own header line
+                 — folded them inline into the existing stars row
+                 (between today's star icons and the weekly ring)
+                 instead, dropped the border/label, shrunk the dots
+                 (8px→6px), so the header didn't grow a whole extra
+                 row for two small indicators.
+     1.03.043 — reworked the header row again per feedback that it was
+                 getting too cramped: dropped "כוכבים" as a text label
+                 entirely (the row's context already makes clear
+                 what's being counted) and replaced the row of up to
+                 5 star icons with a single tri-state star icon
+                 (empty/half/full depending on today's total) plus the
+                 exact count in "(N)" — matches how bonus items already
+                 show fractional stars elsewhere, and takes a fraction
+                 of the width. Reordered the row left-to-right:
+                 weekly ring → piano dots → violin dots → star+count
+                 → daily ring, with thin vertical dividers between
+                 each group instead of relying on gaps/labels alone to
+                 separate them. starIconsHTML() rewritten accordingly;
+                 the old 5-icon-plus-overflow logic and its "+N"/
+                 exact-count styling are gone.
+     1.03.044 — narrowed the bonus-curtain tap zone. It previously
+                 covered the weekly ring, both practice dots, and the
+                 star badge — but the curtain only ever shows bonus
+                 tasks, so tapping the weekly ring or piano/violin
+                 opened something unrelated to what was tapped. Now
+                 only the star badge + chevron are tappable; the
+                 weekly ring, piano, and violin are informational-only,
+                 matching how the daily ring already behaves. Added
+                 8px of invisible padding (via padding+matching
+                 negative margin, so the row's visual layout doesn't
+                 shift) around the narrower target to keep it easy to
+                 hit despite the smaller visible area. The row's outer
+                 flex/spacing role moved to a new wrapper
+                 (.stars-row-inner) since .stars-row-bonus-trigger no
+                 longer spans the full row.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -854,12 +931,12 @@ body{
 .mode-badge{padding:8px 14px 0;font-size:10px;color:var(--ink-faint);text-align:center;}
 .topbar-extra{flex-shrink:0;background:var(--header-bg-2);padding:10px 16px;}
 
-.stars-row{display:flex;align-items:center;gap:10px;}
-.stars-row-bonus-trigger{flex:1;display:flex;align-items:center;gap:12px;cursor:pointer;min-width:0;}
-.stars-half{flex:1;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;min-width:0;}
-.stars-half-fixed{flex:0 0 auto;}
-.stars-half-grow{flex:1;min-width:0;}
-.stars-half-label{font-family:var(--font-ui);font-size:10px;font-weight:700;color:var(--gold-lite);opacity:.85;letter-spacing:.02em;}
+.stars-row{display:flex;align-items:center;}
+.stars-row-inner{flex:1;display:flex;align-items:center;justify-content:space-between;min-width:0;}
+.stars-row-bonus-trigger{display:flex;align-items:center;gap:4px;cursor:pointer;flex-shrink:0;padding:8px;margin:-8px;border-radius:8px;}
+.stat-group{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;flex-shrink:0;}
+.stat-label{font-family:var(--font-ui);font-size:10px;font-weight:700;color:var(--gold-lite);opacity:.85;letter-spacing:.02em;}
+.stat-divider{width:1px;align-self:stretch;margin:2px 7px;background:rgba(255,255,255,.14);flex-shrink:0;}
 .daily-ring-wrap{width:44px;height:44px;}
 .daily-ring-wrap .pct-ring{width:44px;height:44px;}
 .daily-ring-wrap .pct-ring-label{font-size:13px;}
@@ -867,11 +944,14 @@ body{
 .weekly-ring-wrap .pct-ring{width:36px;height:36px;}
 .weekly-ring-fill{stroke:var(--gold);filter:drop-shadow(0 0 3px rgba(209,166,58,.7));}
 .weekly-ring-wrap .pct-ring-label{font-size:11px;color:var(--gold-lite);}
-.stars-today-icons{font-size:16px;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
-.stars-today-icons .star-icon{vertical-align:-2px;margin-inline-start:1px;}
-.stars-plus-mark{font-size:15px;font-weight:800;color:var(--gold);margin-inline-start:1px;vertical-align:1px;}
-.stars-exact{font-family:var(--font-mono);font-size:13px;font-weight:700;color:var(--gold-lite);margin-inline-start:9px;}
+.star-group .star-icon{vertical-align:-2px;width:18px;height:18px;}
+.stars-exact{font-family:var(--font-mono);font-size:13px;font-weight:700;color:var(--gold-lite);}
 .stars-row-chevron{font-size:13px;color:var(--gold-lite);opacity:.7;flex-shrink:0;}
+
+.practice-group .practice-emoji{font-size:12px;line-height:1;}
+.practice-dots{display:flex;align-items:center;gap:2.5px;}
+.practice-dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.16);flex-shrink:0;}
+.practice-dot.filled{background:var(--gold);box-shadow:0 0 3px rgba(209,166,58,.65);}
 
 .complete-banner{
   margin:10px 14px 0;padding:12px 14px;background:rgba(52,201,94,.14);
@@ -1062,23 +1142,9 @@ body{
 </div>
 <div id="todayHeaderExtra" class="topbar-extra">
   <div class="stars-row" id="starsRow">
-    <div class="stars-half stars-half-fixed">
-      <div class="stars-half-label">היום</div>
-      <div class="pct-ring-wrap daily-ring-wrap">
-        <svg class="pct-ring" viewBox="0 0 40 40">
-          <circle class="pct-ring-track" cx="20" cy="20" r="16"></circle>
-          <circle class="pct-ring-fill" id="pctRingFill" cx="20" cy="20" r="16"></circle>
-        </svg>
-        <div class="pct-ring-label" id="progressPct">0%</div>
-      </div>
-    </div>
-    <div class="stars-row-bonus-trigger" id="bonusTrigger">
-      <div class="stars-half stars-half-grow">
-        <div class="stars-half-label">כוכבים</div>
-        <div class="stars-today-icons" id="starsTodayIcons"></div>
-      </div>
-      <div class="stars-half stars-half-fixed">
-        <div class="stars-half-label">השבוע</div>
+    <div class="stars-row-inner">
+      <div class="stat-group">
+        <div class="stat-label">השבוע</div>
         <div class="pct-ring-wrap weekly-ring-wrap">
           <svg class="pct-ring" viewBox="0 0 40 40">
             <circle class="pct-ring-track" cx="20" cy="20" r="16"></circle>
@@ -1087,8 +1153,34 @@ body{
           <div class="pct-ring-label" id="weeklyRingLabel">0</div>
         </div>
       </div>
-      <div class="stars-row-chevron">›</div>
+      <div class="stat-divider"></div>
+      <div class="stat-group practice-group">
+        <span class="practice-emoji">🎹</span>
+        <span class="practice-dots" id="practiceDots_piano"></span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-group practice-group">
+        <span class="practice-emoji">🎻</span>
+        <span class="practice-dots" id="practiceDots_violin"></span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stars-row-bonus-trigger" id="bonusTrigger">
+        <div class="stat-group star-group" id="starsTodayIcons"></div>
+        <div class="stars-row-chevron">›</div>
+      </div>
     </div>
+    <div class="stat-divider"></div>
+    <div class="stat-group">
+      <div class="stat-label">היום</div>
+      <div class="pct-ring-wrap daily-ring-wrap">
+        <svg class="pct-ring" viewBox="0 0 40 40">
+          <circle class="pct-ring-track" cx="20" cy="20" r="16"></circle>
+          <circle class="pct-ring-fill" id="pctRingFill" cx="20" cy="20" r="16"></circle>
+        </svg>
+        <div class="pct-ring-label" id="progressPct">0%</div>
+      </div>
+    </div>
+
   </div>
 </div>
 <div class="mode-badge" id="modeBadge"></div>
@@ -1098,7 +1190,7 @@ body{
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.038 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.044 · built by Abba</div>
 
 <script>
 /* ============================================================
@@ -1176,7 +1268,26 @@ const TASKS = [
   {id:'sandwich', block:'evening', label:'בחירת כריך למחר'},
   {id:'phone_charge', block:'evening', label:'לשים טלפון בעמדת טעינה בפינת אוכל'},
   {id:'bedtime', block:'evening', label:'ללכת לישון בזמן'},
+
+  {id:'practice_piano', block:'practice', label:'תרגול פסנתר'},
+  {id:'practice_violin', block:'practice', label:'תרגול כינור'},
 ];
+
+/* ============================================================
+   PRACTICE — piano/violin. Flexible: no fixed day, just a weekly
+   count. Marked done/skip/missed exactly like any other task (same
+   item row, same interactions), but block:'practice' is excluded
+   from the daily/weekly completion percentage everywhere that's
+   computed. What matters instead is how many distinct days each
+   was marked done this week vs its target — threshold-based, not
+   proportional: hit the target and it's fully earned, one short and
+   it's zero. Exceeding the target earns nothing extra (capped).
+   ============================================================ */
+const PRACTICE_TASKS = [
+  {id:'practice_piano', instrument:'piano', emoji:'🎹', label:'פסנתר', target:2},
+  {id:'practice_violin', instrument:'violin', emoji:'🎻', label:'כינור', target:2},
+];
+function practiceTaskInfo(taskId){ return PRACTICE_TASKS.find(p=>p.id===taskId) || null; }
 
 /* ============================================================
    BONUS TASKS — stars. Not time-based, not tied to any block:
@@ -1240,6 +1351,8 @@ const appWeekNumber = weeksSinceAppStart();
 let state = {}; // taskId -> {status:'done'|'skip'|'missed', ts:ISOstring, late:bool}
 let bonusState = {}; // bonusTaskId -> {earned:true, ts:ISOstring}
 let weeklyStars = 0;
+let weeklyPractice = {piano:0, violin:0}; // distinct days marked done this week, per instrument
+let practiceGoalJustCelebrated = {piano:false, violin:false}; // guards re-firing the celebration while already at/above goal
 let firestoreDocRef = null;
 let weeklyDocRef = null;
 let usingFirebase = false;
@@ -1359,28 +1472,50 @@ function formatTime(iso){
   return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
 }
 
+// Practice tasks have no time-block/lateness concept (they're
+// deliberately not tied to any time of day), and their done/undone
+// transitions move the weekly per-instrument count instead of
+// touching the daily percentage. This is the single place that
+// count is kept in sync, called from every state transition below.
+function applyPracticeWeeklyDelta(taskId, prevStatus, newStatus){
+  const p = practiceTaskInfo(taskId);
+  if(!p) return;
+  const wasDone = prevStatus === 'done';
+  const isDone = newStatus === 'done';
+  if(wasDone === isDone) return;
+  const prevCount = weeklyPractice[p.instrument] || 0;
+  const newCount = Math.max(0, prevCount + (isDone ? 1 : -1));
+  const justHitGoal = isDone && prevCount < p.target && newCount >= p.target;
+  weeklyPractice[p.instrument] = newCount;
+  persistWeekly();
+  if(justHitGoal){
+    setTimeout(()=>showCelebration(p.emoji, `יעד תרגול ${p.label} הושג!`, `תרגלת ${p.target} פעמים השבוע — כל הכבוד!`), 50);
+  }
+}
 function setStatus(taskId, status){
   const t = TASKS.find(x=>x.id===taskId);
   const block = blockOf(t.block);
-  const entry = {status, ts:new Date().toISOString(), late: status==='done' ? isLate(block) : false};
+  const prevStatus = state[taskId] ? state[taskId].status : null;
+  const entry = {status, ts:new Date().toISOString(), late: (status==='done' && block) ? isLate(block) : false};
   state[taskId] = entry;
+  applyPracticeWeeklyDelta(taskId, prevStatus, status);
   vibrate(15);
   render();
   persist();
 }
 function toggleSkip(taskId){
   const cur = state[taskId];
-  if(cur && cur.status==='skip'){ delete state[taskId]; vibrate(15); render(); persist(); return; }
+  if(cur && cur.status==='skip'){ applyPracticeWeeklyDelta(taskId, cur.status, null); delete state[taskId]; vibrate(15); render(); persist(); return; }
   setStatus(taskId, 'skip');
 }
 function toggleMissed(taskId){
   const cur = state[taskId];
-  if(cur && cur.status==='missed'){ delete state[taskId]; vibrate(15); render(); persist(); return; }
+  if(cur && cur.status==='missed'){ applyPracticeWeeklyDelta(taskId, cur.status, null); delete state[taskId]; vibrate(15); render(); persist(); return; }
   setStatus(taskId, 'missed');
 }
 function toggleDoneFixed(taskId){
   const cur = state[taskId];
-  if(cur && cur.status==='done'){ delete state[taskId]; vibrate(15); render(); persist(); return; }
+  if(cur && cur.status==='done'){ applyPracticeWeeklyDelta(taskId, cur.status, null); delete state[taskId]; vibrate(15); render(); persist(); return; }
   setStatus(taskId, 'done');
 }
 
@@ -1401,15 +1536,29 @@ function starsEarnedToday(){
   return BONUS_TASKS.reduce((sum,b)=> sum + (bonusState[b.id] && bonusState[b.id].earned ? b.stars : 0), 0);
 }
 // Generalized versions of the above, for computing a past day's numbers
-// from its saved data rather than the live in-memory state. This shows
-// the kid's own raw numbers, same math as "today" — it does not know
-// about anything the parent may have voided/rejected on review; that
-// distinction lives only in the parent app, on purpose (this view stays
-// simple: "here's what I reported", not "here's the verified score").
-function simpleStatsFor(taskState, dowForDay){
-  const tasks = tasksForDow(dowForDay);
-  const denom = tasks.filter(t => !(taskState[t.id] && taskState[t.id].status==='skip')).length;
-  const done  = tasks.filter(t => taskState[t.id] && taskState[t.id].status==='done').length;
+// from its saved data rather than the live in-memory state. This is the
+// *verified* score: it applies the same taskOverrides/blockVoids/
+// dayVoided the parent app's computeDayStats uses, so a task the parent
+// rejected (or a block/day they voided) during review doesn't still
+// read as done here. Only ever shown for closed days — by the time a
+// day reaches this history view, review is done, so there's no earlier
+// point where showing the verified number would be premature.
+function simpleStatsFor(taskState, dowForDay, overrides){
+  const ov = overrides || {};
+  const taskOverrides = ov.taskOverrides || {};
+  const blockVoids = ov.blockVoids || {};
+  const dayVoided = !!ov.dayVoided;
+  const tasks = tasksForDow(dowForDay).filter(t => t.block !== 'practice');
+  let denom = 0, done = 0;
+  tasks.forEach(t=>{
+    const s = taskState[t.id];
+    if(s && s.status==='skip') return;
+    denom++;
+    const rejected = taskOverrides[t.id] === 'rejected';
+    const blockVoided = !!blockVoids[t.block];
+    const countsAsDone = s && s.status==='done' && !rejected && !blockVoided && !dayVoided;
+    if(countsAsDone) done++;
+  });
   const pct = denom ? Math.round(done/denom*100) : 0;
   return {pct, done, denom};
 }
@@ -1441,14 +1590,47 @@ function isDayComplete(tasks){
   return tasks.every(t => state[t.id] && state[t.id].status);
 }
 
+// Shared by the phase blocks and the fixed practice section below —
+// identical row markup and identical done/skip/missed interactions
+// everywhere, so practice tasks feel like "just another step", not a
+// visually different mechanism.
+function buildTaskItemEl(t){
+  const s = state[t.id];
+  const status = s ? s.status : '';
+  const div = document.createElement('div');
+  div.className = 'item' + (status ? ' '+status : '');
+  const subLine = `<div class="item-sub-line">${s ? `<span class="item-time">${formatTime(s.ts)}</span>` : ''}${(s && s.status==='done' && s.late) ? '<span class="item-late">⚠ סומן באיחור</span>' : ''}</div>`;
+  div.innerHTML = `
+    <div class="item-check"><span class="mark"></span></div>
+    <div class="item-text">${taskLabel(t)}${subLine}</div>
+    <div class="item-actions">
+      <span class="item-link miss-link${status==='missed'?' active':''}" data-a="miss">לא ביצעתי ✕</span>
+      <span class="item-link skip-link${status==='skip'?' active':''}" data-a="skip">דילוג ↷</span>
+    </div>`;
+  div.addEventListener('click', ()=>toggleDoneFixed(t.id));
+  div.querySelector('[data-a="skip"]').addEventListener('click', (e)=>{e.stopPropagation();toggleSkip(t.id);});
+  div.querySelector('[data-a="miss"]').addEventListener('click', (e)=>{e.stopPropagation();toggleMissed(t.id);});
+  return div;
+}
+function practiceDotsHTML(instrument, target){
+  const count = Math.min(weeklyPractice[instrument] || 0, target);
+  let html = '';
+  for(let i=0;i<target;i++){ html += `<span class="practice-dot${i<count?' filled':''}"></span>`; }
+  return html;
+}
+
 function render(){
   if(kidActiveTab !== 'today') return; // background listeners (weekly stars, task sync) can fire while history is open — this view is today-only
   const tasks = applicableTasks();
   const content = document.getElementById('content');
   content.innerHTML = '';
 
-  const denom = tasks.filter(t => !(state[t.id] && state[t.id].status==='skip')).length;
-  const done  = tasks.filter(t => state[t.id] && state[t.id].status==='done').length;
+  // Practice tasks (piano/violin) are excluded from the completion
+  // percentage — they're tracked separately as a weekly count against
+  // a target, not a daily requirement.
+  const pctTasks = tasks.filter(t => t.block !== 'practice');
+  const denom = pctTasks.filter(t => !(state[t.id] && state[t.id].status==='skip')).length;
+  const done  = pctTasks.filter(t => state[t.id] && state[t.id].status==='done').length;
   const pct = denom ? Math.round(done/denom*100) : 0;
   document.getElementById('progressPct').textContent = pct+'%';
   const ringCircumference = 2 * Math.PI * 16;
@@ -1524,28 +1706,40 @@ function render(){
     const itemsWrap = document.createElement('div');
     itemsWrap.className = 'section-items';
     itemsWrap.dataset.blockItems = block.id;
-    items.forEach(t=>{
-      const s = state[t.id];
-      const status = s ? s.status : '';
-      const div = document.createElement('div');
-      div.className = 'item' + (status ? ' '+status : '');
-      const subLine = `<div class="item-sub-line">${s ? `<span class="item-time">${formatTime(s.ts)}</span>` : ''}${(s && s.status==='done' && s.late) ? '<span class="item-late">⚠ סומן באיחור</span>' : ''}</div>`;
-      div.innerHTML = `
-        <div class="item-check"><span class="mark"></span></div>
-        <div class="item-text">${taskLabel(t)}${subLine}</div>
-        <div class="item-actions">
-          <span class="item-link miss-link${status==='missed'?' active':''}" data-a="miss">לא ביצעתי ✕</span>
-          <span class="item-link skip-link${status==='skip'?' active':''}" data-a="skip">דילוג ↷</span>
-        </div>`;
-      div.addEventListener('click', ()=>toggleDoneFixed(t.id));
-      div.querySelector('[data-a="skip"]').addEventListener('click', (e)=>{e.stopPropagation();toggleSkip(t.id);});
-      div.querySelector('[data-a="miss"]').addEventListener('click', (e)=>{e.stopPropagation();toggleMissed(t.id);});
-      itemsWrap.appendChild(div);
-    });
+    items.forEach(t=> itemsWrap.appendChild(buildTaskItemEl(t)));
     section.appendChild(itemsWrap);
     content.appendChild(section);
     itemsWrap.style.maxHeight = isOpen ? 'none' : '0px';
   });
+
+  // PRACTICE — fixed, non-collapsible section beneath the phase
+  // blocks (unlike them, it never collapses — there's only two
+  // rows and no time-of-day to hide it under). Same item markup and
+  // done/skip/missed interactions as any other task.
+  const practiceItems = tasks.filter(t => t.block === 'practice');
+  if(practiceItems.length){
+    const psection = document.createElement('div');
+    psection.className = 'section';
+    const phead = document.createElement('div');
+    phead.className = 'section-header';
+    phead.style.cursor = 'default';
+    phead.innerHTML = `
+      <div class="section-header-row">
+        <div class="section-header-left">
+          <div>
+            <div class="section-title">🎵 תרגול</div>
+            <div class="section-sub">פסנתר / כינור — לא נספר באחוזים, נספר לשבוע</div>
+          </div>
+        </div>
+      </div>`;
+    psection.appendChild(phead);
+    const pitemsWrap = document.createElement('div');
+    pitemsWrap.className = 'section-items';
+    practiceItems.forEach(t=> pitemsWrap.appendChild(buildTaskItemEl(t)));
+    psection.appendChild(pitemsWrap);
+    content.appendChild(psection);
+    pitemsWrap.style.maxHeight = 'none'; // always open
+  }
 
   // stars badge in the header (not a trigger card in the scroll)
   // is the single, always-visible entry point into bonus tasks.
@@ -1556,6 +1750,13 @@ function render(){
   const weeklyRingFill = document.getElementById('weeklyRingFill');
   weeklyRingFill.style.strokeDasharray = ringCircumference;
   weeklyRingFill.style.strokeDashoffset = ringCircumference * (1 - weeklyPctHeader/100);
+
+  // practice dot banner — same "always visible, no navigating needed"
+  // idea as the star rings above it.
+  PRACTICE_TASKS.forEach(p=>{
+    const el = document.getElementById('practiceDots_'+p.instrument);
+    if(el) el.innerHTML = practiceDotsHTML(p.instrument, p.target);
+  });
 }
 
 const STAR_PATH = "M12 2.5l2.6 5.62 6.15.9-4.45 4.37 1.05 6.14L12 16.6l-5.35 2.93 1.05-6.14L3.25 9.02l6.15-.9L12 2.5z";
@@ -1567,17 +1768,14 @@ function starSVG(kind){ // 'full' | 'half' | 'empty' — flat fills only, no str
   const inner = kind==='full' ? fullFill : kind==='half' ? (paleFill+halfFill) : paleFill;
   return `<svg class="star-icon" viewBox="0 0 24 24" width="16" height="16">${inner}</svg>`;
 }
+// Single star icon reflecting today's overall state (empty/half/full),
+// plus the exact count in brackets — replaces the old row of up-to-5
+// icons, which took more width than the header could spare once the
+// weekly ring, both practice indicators, and the daily ring all share
+// the same line.
 function starIconsHTML(total){
-  const cap = 5;
-  const exceeds = total > cap;
-  const full = Math.floor(Math.min(total, cap));
-  const hasHalf = (total % 1 !== 0) && !exceeds;
-  let icons = starSVG('full').repeat(full) + (hasHalf ? starSVG('half') : '');
-  if(!icons) icons = starSVG('empty');
-  if(exceeds){
-    icons += `<span class="stars-plus-mark">+</span><span class="stars-exact">(${total})</span>`;
-  }
-  return icons;
+  const kind = total <= 0 ? 'empty' : (total < 1 ? 'half' : 'full');
+  return `${starSVG(kind)}<span class="stars-exact">(${total})</span>`;
 }
 
 let bonusModalOpen = false;
@@ -1840,7 +2038,7 @@ function loadHistoryDays(callback){
         if(ov.dayStatus !== 'closed') return null;
         const data = dayDoc.data();
         const dowForDay = parseDateKey(dk).getDay();
-        const stats = simpleStatsFor(data.tasks || {}, dowForDay);
+        const stats = simpleStatsFor(data.tasks || {}, dowForDay, ov);
         const stars = starsFromBonusObj(data.bonus || {});
         const starItems = earnedBonusItemsFromObj(data.bonus || {});
         return {date:dk, weekKey:weekKeyFor(parseDateKey(dk)), ...stats, stars, starItems};
@@ -1856,7 +2054,7 @@ function loadHistoryDays(callback){
       if(ov.dayStatus !== 'closed') return null;
       let data; try{ data = JSON.parse(raw); }catch(e){ return null; }
       const dowForDay = parseDateKey(dk).getDay();
-      const stats = simpleStatsFor(data.tasks || {}, dowForDay);
+      const stats = simpleStatsFor(data.tasks || {}, dowForDay, ov);
       const stars = starsFromBonusObj(data.bonus || {});
       const starItems = earnedBonusItemsFromObj(data.bonus || {});
       return {date:dk, weekKey:weekKeyFor(parseDateKey(dk)), ...stats, stars, starItems};
@@ -1884,10 +2082,10 @@ function persist(){
 
 function persistWeekly(){
   if(usingFirebase && weeklyDocRef){
-    weeklyDocRef.set({stars: weeklyStars, weekKey, updatedAt: new Date().toISOString()}, {merge:true})
+    weeklyDocRef.set({stars: weeklyStars, practice: weeklyPractice, weekKey, updatedAt: new Date().toISOString()}, {merge:true})
       .catch(err=>console.error('Weekly star sync failed', err));
   } else {
-    localStorage.setItem(weeklyLocalKey(), String(weeklyStars));
+    localStorage.setItem(weeklyLocalKey(), JSON.stringify({stars: weeklyStars, practice: weeklyPractice}));
   }
 }
 
@@ -1901,7 +2099,19 @@ function initLocalMode(){
     bonusState = parsed.bonus || {};
   }
   const savedWeekly = localStorage.getItem(weeklyLocalKey());
-  weeklyStars = savedWeekly ? parseFloat(savedWeekly) : 0;
+  if(savedWeekly){
+    try{
+      const parsed = JSON.parse(savedWeekly);
+      if(parsed && typeof parsed === 'object'){
+        weeklyStars = parsed.stars || 0;
+        weeklyPractice = Object.assign({piano:0, violin:0}, parsed.practice || {});
+      } else {
+        weeklyStars = parseFloat(savedWeekly) || 0; // legacy plain-number format
+      }
+    }catch(e){
+      weeklyStars = parseFloat(savedWeekly) || 0; // legacy plain-number format
+    }
+  }
   render();
 }
 
@@ -1931,7 +2141,9 @@ function initFirebase(){
         initLocalMode();
       });
       weeklyDocRef.onSnapshot(doc=>{
-        weeklyStars = doc.exists ? (doc.data().stars || 0) : 0;
+        const data = doc.exists ? doc.data() : {};
+        weeklyStars = data.stars || 0;
+        weeklyPractice = Object.assign({piano:0, violin:0}, data.practice || {});
         render();
       }, err=>console.error('Weekly listener failed', err));
     }catch(e){
