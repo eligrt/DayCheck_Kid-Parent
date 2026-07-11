@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.044
+     DayCheck_Parent · v1.03.045
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -608,6 +608,16 @@
                  kid app narrowed its bonus-curtain tap zone to just
                  the star badge — this app has no equivalent trigger
                  to adjust.
+     1.03.045 — week-counter off-by-one fixed, mirrors the kid app:
+                 the launch week (Sun 5-Jul) now reads as plain "20",
+                 not "20+1". Counting starts the Sunday right after
+                 launch — 12-Jul is "20+1", 19-Jul is "20+2", etc.
+                 weeksSinceAppStart() now returns 0 for the launch
+                 week instead of 1, and a new weekLabelFor() helper
+                 hides the "+0". Every "שבוע X+Y" label in the file
+                 (header subtitle, history week headers, day-detail
+                 back label and context line) now goes through this
+                 helper.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -838,7 +848,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.044</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.045</div>
 
 <script>
 /* ============================================================
@@ -961,7 +971,13 @@ const PRIOR_WEEKS = 20;
 const APP_START_WEEK_KEY = '2026-07-05'; // Sunday of the first week using the app
 function weeksSinceAppStart(dateKey){
   const diffDays = Math.round((dateFromKey(weekKeyFor(dateKey)) - dateFromKey(APP_START_WEEK_KEY)) / (1000*60*60*24));
-  return Math.max(1, Math.floor(diffDays/7) + 1);
+  return Math.max(0, Math.floor(diffDays/7));
+}
+// Launch week itself reads as just "20" (no "+0"); every week after
+// that steps up — "20+1", "20+2"... — starting the Sunday right after launch.
+function weekLabelFor(dateKey){
+  const n = weeksSinceAppStart(dateKey);
+  return n === 0 ? `${PRIOR_WEEKS}` : `${PRIOR_WEEKS}+${n}`;
 }
 
 let activeTab = 'today';        // 'today' | 'queue' | 'history'
@@ -991,7 +1007,7 @@ function setSubtitle(text, clickHandler){
 // "לבדיקה"/"היסטoריה", so restating that in the subtitle was redundant
 // and inconsistent with the kid app, which never does this.
 function todayDateSubtitle(){
-  return `${KID_NAME} · ${dateLabel(todayKey)} · [שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(todayKey)}]`;
+  return `${KID_NAME} · ${dateLabel(todayKey)} · [שבוע ${weekLabelFor(todayKey)}]`;
 }
 let expandedBlocks = new Set(); // collapsed by default everywhere now — each entry point sets this before loadDay()
 let usingFirebase = false;
@@ -1574,7 +1590,7 @@ function renderHistoryList(content){
     header.innerHTML = `
       <div class="section-header-row">
         <div class="section-header-left">
-          <div class="section-title">שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(w.days[0].date)}</div>
+          <div class="section-title">שבוע ${weekLabelFor(w.days[0].date)}</div>
           <div class="section-sub">${rangeStr}</div>
         </div>
         <div class="section-meta">
@@ -1652,7 +1668,7 @@ function renderHistoryDayDetail(content){
   backPill.addEventListener('click', closeHistoryDay);
   const backLabel = document.createElement('div');
   backLabel.className = 'day-back-label';
-  backLabel.innerHTML = `📅 ${dateLabel(historyDrillDate)} · שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(historyDrillDate)}`;
+  backLabel.innerHTML = `📅 ${dateLabel(historyDrillDate)} · שבוע ${weekLabelFor(historyDrillDate)}`;
   backRow.appendChild(backPill);
   backRow.appendChild(backLabel);
   content.appendChild(backRow);
@@ -1674,7 +1690,7 @@ function renderDayDetail(content, opts){
     ctxBanner.className = 'day-context-banner';
     ctxBanner.innerHTML = `
       <span class="day-context-date">📅 ${dateLabel(viewingDate)}</span>
-      <span class="day-context-week">שבוע ${PRIOR_WEEKS}+${weeksSinceAppStart(viewingDate)}</span>`;
+      <span class="day-context-week">שבוע ${weekLabelFor(viewingDate)}</span>`;
     content.appendChild(ctxBanner);
   }
 
