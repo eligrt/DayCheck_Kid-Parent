@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.044
+     DayCheck_Kid · v1.03.045
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -880,6 +880,16 @@
                  flex/spacing role moved to a new wrapper
                  (.stars-row-inner) since .stars-row-bonus-trigger no
                  longer spans the full row.
+     1.03.045 — week-counter off-by-one fixed: the launch week (Sun
+                 5-Jul, the week we went live) now reads as plain
+                 "20", not "20+1". Counting starts the Sunday right
+                 after launch — week of 12-Jul is "20+1", 19-Jul is
+                 "20+2", etc. weeksSinceAppStartFor() now returns 0
+                 for the launch week instead of 1, and a new
+                 weekLabelFor() helper hides the "+0" so the launch
+                 week doesn't print "20+0". Every "שבוע X+Y" label in
+                 the file (header subtitle, history week headers) now
+                 goes through this helper.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -1190,7 +1200,7 @@ body{
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.044 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.045 · built by Abba</div>
 
 <script>
 /* ============================================================
@@ -1341,10 +1351,16 @@ function parseDateKey(key){
 }
 function weeksSinceAppStartFor(wk){
   const diffDays = Math.round((parseDateKey(wk) - parseDateKey(APP_START_WEEK_KEY)) / (1000*60*60*24));
-  return Math.max(1, Math.floor(diffDays/7) + 1);
+  return Math.max(0, Math.floor(diffDays/7));
 }
 function weeksSinceAppStart(){
   return weeksSinceAppStartFor(weekKey);
+}
+// Launch week itself reads as just "20" (no "+0"); every week after
+// that steps up — "20+1", "20+2"... — starting the Sunday right after launch.
+function weekLabelFor(wk){
+  const n = weeksSinceAppStartFor(wk);
+  return n === 0 ? `${PRIOR_WEEKS}` : `${PRIOR_WEEKS}+${n}`;
 }
 const appWeekNumber = weeksSinceAppStart();
 
@@ -1958,7 +1974,7 @@ function renderHistoryWeeks(rows){
     header.innerHTML = `
       <div class="section-header-row">
         <div class="section-header-left">
-          <div class="section-title">שבוע ${PRIOR_WEEKS}+${weeksSinceAppStartFor(w.weekKey)}</div>
+          <div class="section-title">שבוע ${weekLabelFor(w.weekKey)}</div>
           <div class="section-sub">${rangeStr}</div>
         </div>
         <div class="section-meta">
@@ -2163,7 +2179,7 @@ document.title = `DailyChecklist · ${KID_NAME}`;
 document.getElementById('appTitle').textContent = `DailyChecklist · ${KID_NAME}`;
 document.getElementById('dateLabel').textContent =
   today.toLocaleDateString('he-IL', {weekday:'long', day:'numeric', month:'numeric'}) +
-  ` · [שבוע ${PRIOR_WEEKS}+${appWeekNumber}]`;
+  ` · [שבוע ${weekLabelFor(weekKey)}]`;
 document.getElementById('bonusTrigger').addEventListener('click', toggleBonusModal);
 document.getElementById('tabToday').addEventListener('click', goToTodayTab);
 document.getElementById('tabHistory').addEventListener('click', goToHistoryTab);
