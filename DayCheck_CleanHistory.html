@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<!-- ═══════════════════════════════════════
+     DayCheck_CleanHistory · one-time utility, not part of the app
+     Removes the dummy history written by DayCheck_SeedHistory.html,
+     keeping only the two real days from launch: 2026-07-10 (yesterday)
+     and 2026-07-11 (today). Everything else — every other day doc,
+     override doc, and week doc except the current week — gets deleted
+     from the real Firestore project (same daycheck-kid project the
+     apps use). Also sweeps matching localStorage keys on whatever
+     device this is opened from, in case any dummy data was written
+     locally too.
+
+     Safe to open from anywhere (phone, laptop, doesn't need to be the
+     same origin as the app files) — it talks straight to Firestore,
+     same as the two apps do. Requires network access, signs in
+     anonymously the same way.
+
+     Two-tap confirm before it actually deletes anything. Scan is
+     read-only and safe to run as many times as you like.
+
+     CHANGELOG
+     1.00.000 — first version. Keep-dates and keep-week are hardcoded
+                 to the actual launch dates so this can't accidentally
+                 wipe real data if reused later — this file is meant
+                 to be run once and thrown away.
+     ═══════════════════════════════════════ -->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DayCheck · ניקוי היסטוריה מדומה</title>
+<style>
+  body{font-family:-apple-system,'IBM Plex Sans Hebrew',sans-serif;max-width:480px;margin:24px auto;padding:0 20px 40px;color:#2a2620;background:#f7f3ea;}
+  h1{font-size:18px;margin-bottom:4px;}
+  p{font-size:13px;color:#6b6558;line-height:1.6;}
+  .field{margin:14px 0;}
+  label{display:block;font-size:12px;font-weight:700;margin-bottom:4px;}
+  input{width:100%;padding:8px 10px;border:1px solid #d8d0bc;border-radius:8px;font-size:14px;box-sizing:border-box;}
+  button{width:100%;padding:13px;border:none;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;margin-top:10px;}
+  button:disabled{opacity:.5;cursor:default;}
+  .btn-scan{background:#2a7c78;color:#fff;}
+  .btn-delete{background:#e0473a;color:#fff;}
+  .btn-delete.armed{background:#a8321f;}
+  #log{margin-top:16px;padding:10px 12px;background:#fffdf8;border:1px solid #e4dcc8;border-radius:8px;font-family:'JetBrains Mono',monospace;font-size:11px;white-space:pre-wrap;min-height:40px;}
+  .warn{background:rgba(224,71,58,.1);border:1px solid rgba(224,71,58,.3);border-radius:8px;padding:10px 12px;font-size:12px;margin-bottom:16px;}
+  .keep{background:rgba(42,124,120,.1);border:1px solid rgba(42,124,120,.3);border-radius:8px;padding:10px 12px;font-size:12px;margin-bottom:16px;}
+  #fbStatus{font-size:11px;color:#6b6558;margin-bottom:14px;}
+  .row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px dashed #e4dcc8;font-size:12px;}
+  .row .d{font-family:'JetBrains Mono',monospace;}
+  .row.del{color:#a8321f;}
+  .row.kp{color:#1f6b67;font-weight:700;}
+  #scanResults{margin-top:12px;max-height:260px;overflow-y:auto;background:#fffdf8;border:1px solid #e4dcc8;border-radius:8px;padding:8px 12px;display:none;}
+</style>
+</head>
+<body>
+
+<h1>🧹 ניקוי היסטוריה מדומה</h1>
+<div class="warn">כלי חד-פעמי — לא חלק מהאפליקציה. הרץ/י פעם אחת ואז אפשר למחוק את הקובץ.</div>
+<div class="keep">נשמר תמיד: <b>10.07.2026</b> (אתמול) ו-<b>11.07.2026</b> (היום), וסיכום השבוע הנוכחי (החל מ-05.07). כל השאר יימחק.</div>
+<div id="fbStatus">מתחבר ל-Firebase...</div>
+
+<div class="field">
+  <label>household (h)</label>
+  <input id="household" value="home1">
+</div>
+<div class="field">
+  <label>kid</label>
+  <input id="kid" value="kid1">
+</div>
+
+<button class="btn-scan" id="scanBtn" disabled>🔍 סרוק היסטוריה</button>
+<div id="scanResults"></div>
+<button class="btn-delete" id="deleteBtn" disabled>🗑 מחק היסטוריה מדומה</button>
+
+<div id="log">מוכן.</div>
+
+<script>
+const KEEP_DATES = ['2026-07-10','2026-07-11']; // the two real launch days
+const SCAN_DAYS_BACK = 120; // comfortably covers anything the seed tool could have written (max 8 weeks + 2 day offset)
+
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDGcJbXYEidn6urbh6HQULXmBAVBpcWqxU",
+  authDomain: "daycheck-kid.firebaseapp.com",
+  projectId: "daycheck-kid",
+  storageBucket: "daycheck-kid.firebasestorage.app",
+  messagingSenderId: "598515090687",
+  appId: "1:598515090687:web:dd24f9e4506e098194b8ca"
+};
+
+let db = null;
+let fbReady = false;
+let lastScan = null; // {deleteDays:[...], keepWeek, deleteWeeks:[...]}
+let armed = false;
+
+function localDateStr(d){
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function weekKeyFor(d){
+  const sunday = new Date(d);
+  sunday.setDate(d.getDate() - d.getDay());
+  return localDateStr(sunday);
+}
+function parseDateKey(key){
+  const [y,m,d] = key.split('-').map(Number);
+  return new Date(y, m-1, d);
+}
+function log(msg){ document.getElementById('log').textContent = msg; }
+
+const KEEP_WEEK = weekKeyFor(parseDateKey(KEEP_DATES[0])); // 2026-07-05
+
+document.getElementById('scanBtn').addEventListener('click', scan);
+document.getElementById('deleteBtn').addEventListener('click', onDeleteClick);
+
+function scan(){
+  if(!fbReady){ log('עדיין לא מחובר/ת ל-Firebase.'); return; }
+  const household = document.getElementById('household').value.trim() || 'home1';
+  const kid = document.getElementById('kid').value.trim() || 'kid1';
+  const coll = db.collection('households').doc(household).collection('kids').doc(kid);
+
+  const candidateDays = [];
+  for(let i=0;i<SCAN_DAYS_BACK;i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    candidateDays.push(localDateStr(d));
+  }
+
+  log('סורק...');
+  Promise.all(candidateDays.map(dk=>
+    Promise.all([
+      coll.collection('days').doc(dk).get(),
+      coll.collection('dayOverrides').doc(dk).get()
+    ]).then(([dayDoc, ovDoc])=> ({dk, hasDay: dayDoc.exists, hasOv: ovDoc.exists}))
+  )).then(dayResults=>{
+    const found = dayResults.filter(r=>r.hasDay || r.hasOv);
+    const weeksFound = new Set(found.map(r=>weekKeyFor(parseDateKey(r.dk))));
+    return coll.collection('weeks').get().then(weekSnap=>{
+      const weekDocsFound = weekSnap.docs.map(d=>d.id);
+      weekDocsFound.forEach(wk=>weeksFound.add(wk));
+      renderScan(found, [...weeksFound], household, kid);
+    });
+  }).catch(err=>{
+    log('סריקה נכשלה: ' + err.message);
+  });
+}
+
+function renderScan(found, weeks, household, kid){
+  const deleteDays = found.filter(r=>!KEEP_DATES.includes(r.dk));
+  const keepDays = found.filter(r=>KEEP_DATES.includes(r.dk));
+  const deleteWeeks = weeks.filter(wk=>wk !== KEEP_WEEK);
+
+  lastScan = {deleteDays: deleteDays.map(r=>r.dk), keepDays: keepDays.map(r=>r.dk), deleteWeeks, household, kid};
+
+  const box = document.getElementById('scanResults');
+  box.style.display = 'block';
+  let html = '';
+  keepDays.sort((a,b)=>a.localeCompare(b)).forEach(dk=>{
+    html += `<div class="row kp"><span>✓ נשמר</span><span class="d">${dk}</span></div>`;
+  });
+  deleteDays.map(r=>r.dk).sort((a,b)=>a.localeCompare(b)).forEach(dk=>{
+    html += `<div class="row del"><span>✕ יימחק</span><span class="d">${dk}</span></div>`;
+  });
+  html += `<div class="row kp"><span>✓ נשמר (שבוע)</span><span class="d">${KEEP_WEEK}</span></div>`;
+  deleteWeeks.sort((a,b)=>a.localeCompare(b)).forEach(wk=>{
+    html += `<div class="row del"><span>✕ יימחק (שבוע)</span><span class="d">${wk}</span></div>`;
+  });
+  box.innerHTML = html || '<div class="row">לא נמצאה היסטוריה.</div>';
+
+  log(`נמצאו ${deleteDays.length} ימי דמו למחיקה ו-${deleteWeeks.length} סיכומי שבוע למחיקה. ${keepDays.length}/2 ימים אמיתיים נמצאו.`);
+  document.getElementById('deleteBtn').disabled = (deleteDays.length === 0 && deleteWeeks.length === 0);
+  resetArm();
+}
+
+function resetArm(){
+  armed = false;
+  const btn = document.getElementById('deleteBtn');
+  btn.textContent = '🗑 מחק היסטוריה מדומה';
+  btn.classList.remove('armed');
+}
+
+function onDeleteClick(){
+  if(!lastScan){ return; }
+  if(!armed){
+    armed = true;
+    const btn = document.getElementById('deleteBtn');
+    btn.textContent = '⚠️ לחץ/י שוב לאישור סופי';
+    btn.classList.add('armed');
+    return;
+  }
+  performDelete();
+}
+
+function performDelete(){
+  const {deleteDays, deleteWeeks, household, kid} = lastScan;
+  const coll = db.collection('households').doc(household).collection('kids').doc(kid);
+  const batch = db.batch();
+  deleteDays.forEach(dk=>{
+    batch.delete(coll.collection('days').doc(dk));
+    batch.delete(coll.collection('dayOverrides').doc(dk));
+  });
+  deleteWeeks.forEach(wk=>{
+    batch.delete(coll.collection('weeks').doc(wk));
+  });
+
+  log('מוחק...');
+  document.getElementById('deleteBtn').disabled = true;
+  batch.commit().then(()=>{
+    sweepLocalStorage(household, kid);
+    log(`נמחקו בהצלחה: ${deleteDays.length} ימים, ${deleteWeeks.length} סיכומי שבוע.\nנשארו: ${KEEP_DATES.join(', ')} + שבוע ${KEEP_WEEK}.`);
+    document.getElementById('scanResults').style.display = 'none';
+    resetArm();
+    lastScan = null;
+  }).catch(err=>{
+    log('המחיקה נכשלה: ' + err.message);
+    document.getElementById('deleteBtn').disabled = false;
+  });
+}
+
+// Belt-and-suspenders: also clear any matching localStorage keys on
+// this device (relevant only if dummy history was ever seeded in
+// local mode on this same browser — harmless no-op otherwise).
+function sweepLocalStorage(household, kid){
+  let removed = 0;
+  for(let i=0;i<SCAN_DAYS_BACK;i++){
+    const d = new Date(); d.setDate(d.getDate()-i);
+    const dk = localDateStr(d);
+    if(KEEP_DATES.includes(dk)) continue;
+    ['checklist_','parentoverrides_'].forEach(prefix=>{
+      const key = `${prefix}${household}_${kid}_${dk}`;
+      if(localStorage.getItem(key) !== null){ localStorage.removeItem(key); removed++; }
+    });
+  }
+  // sweep week keys too, except the kept week
+  const wkPrefix = `weekstars_${household}_${kid}_`;
+  for(let i=0;i<localStorage.length;i++){
+    const key = localStorage.key(i);
+    if(key && key.startsWith(wkPrefix) && !key.endsWith(KEEP_WEEK)){
+      localStorage.removeItem(key); removed++;
+    }
+  }
+}
+
+function initFirebase(){
+  const timeout = setTimeout(()=>{
+    if(!fbReady){
+      document.getElementById('fbStatus').textContent = '✗ החיבור נתקע. כנראה שהקובץ נפתח כקובץ מקומי (file://) והדפדפן חוסם בקשות רשת. פתח/י את הקובץ דרך כתובת https (למשל GitHub Pages), לא ישירות מהמכשיר.';
+    }
+  }, 8000);
+  firebase.initializeApp(FIREBASE_CONFIG);
+  firebase.auth().signInAnonymously().then(()=>{
+    clearTimeout(timeout);
+    db = firebase.firestore();
+    fbReady = true;
+    document.getElementById('fbStatus').textContent = '✓ מחובר ל-Firebase (daycheck-kid)';
+    document.getElementById('scanBtn').disabled = false;
+  }).catch(err=>{
+    clearTimeout(timeout);
+    document.getElementById('fbStatus').textContent = '✗ חיבור נכשל: ' + err.message;
+  });
+}
+function scriptLoadFailed(){
+  document.getElementById('fbStatus').textContent = '✗ לא הצלחתי לטעון את ספריית Firebase. פתח/י את הקובץ דרך כתובת https (למשל GitHub Pages), לא ישירות מהמכשיר.';
+}
+const s1 = document.createElement('script');
+s1.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js';
+s1.onerror = scriptLoadFailed;
+s1.onload = function(){
+  const s2 = document.createElement('script');
+  s2.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js';
+  s2.onerror = scriptLoadFailed;
+  s2.onload = function(){
+    const s3 = document.createElement('script');
+    s3.src = 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js';
+    s3.onerror = scriptLoadFailed;
+    s3.onload = initFirebase;
+    document.head.appendChild(s3);
+  };
+  document.head.appendChild(s2);
+};
+document.head.appendChild(s1);
+</script>
+</body>
+</html>
