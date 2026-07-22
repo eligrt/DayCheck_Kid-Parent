@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.045
+     DayCheck_Parent · v1.03.055
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -618,6 +618,229 @@
                  (header subtitle, history week headers, day-detail
                  back label and context line) now goes through this
                  helper.
+     1.03.046 — no changes in this file. Bumped to stay in sync: fixed
+                 a data-loss bug in the kid app where persist() could
+                 overwrite a whole day with a stale in-memory snapshot
+                 if a tap landed right after the tab reloaded (mobile
+                 OS backgrounding/killing it) and before Firestore's
+                 first snapshot came back. This app was never at risk
+                 — it already writes to a separate dayOverrides doc
+                 with merge:true, never overwriting the kid's raw
+                 tasks map directly. Also added a small sync-status dot
+                 to the kid app's badge (loading/saving/synced/error);
+                 no equivalent needed here since this app's writes were
+                 already safe and don't have the same race.
+     1.03.047 — parents can now directly mark items, not just reject
+                 the kid's existing done marks. Any blank/skip/missed
+                 item gets two new quick actions while its day is
+                 editable: "✓ בוצע" (force it to count as done) and
+                 "– דילוג" (force it to be excluded like a real skip).
+                 Both are stored as new taskOverrides values
+                 (forcedDone/forcedSkip) — same shadow-layer pattern as
+                 the existing reject: the kid's own tasks[id] entry is
+                 never touched, so a new "↺ בטל" restore button always
+                 falls back to exactly what the kid marked. Also
+                 formalized the edit-lock rule end to end: a day is
+                 editable (task marks, reject/restore, block void, day
+                 void — everything) whenever dayStatus !== 'closed',
+                 and completely frozen (no controls rendered at all)
+                 once closed — "החזר ל'לבדיקה'" is now the only way
+                 back in. This removes the old side-door where a
+                 closed day's done items could still be rejected
+                 directly (silently flagged editedAfterClose) — one
+                 rule everywhere now instead of two. Refactored the two
+                 near-duplicate row-rendering blocks (regular tasks +
+                 practice) into one shared buildTaskRowEl() helper so
+                 both stay in sync going forward. computeDayStats() and
+                 buildBlockRingSVG() updated to treat forcedDone/
+                 forcedSkip the same as a real done/skip for %, per-
+                 block counts, and the block ring's segment colors.
+     1.03.048 — two fixes on top of 1.03.047's new editing:
+                 (1) real bug: "↺ בטל" did nothing. saveOverride()
+                 sends the whole taskOverrides map with merge:true,
+                 but Firestore's merge:true recursively merges nested
+                 maps — a key simply missing from what you send is NOT
+                 removed server-side, it's left as-is. So deleting a
+                 key locally and writing the reduced map back never
+                 actually deleted it in Firestore (this silently
+                 affected the original reject/restore toggle too, not
+                 just the new buttons — it just went unnoticed since
+                 undoing a reject wasn't exercised much). Fixed with a
+                 new writeTaskOverride(taskId, value) that targets the
+                 one field directly via a Firestore dot-path
+                 (taskOverrides.<id>) and uses FieldValue.delete() to
+                 clear it, which is the only way merge:true actually
+                 removes a nested field.
+                 (2) UX: replaced the separate "✓ בוצע" button with the
+                 same interaction the kid app already uses — tap
+                 anywhere on the row to toggle done, small text links
+                 ("לא ביצעתי ✕" / "דילוג ↷", same wording as the kid
+                 app) for missed/skip. Every action is a toggle now:
+                 tapping whatever's already active clears the override
+                 and falls straight back to the kid's own mark — no
+                 separate restore control needed, the toggle IS the
+                 restore. New effectiveStatusOf()/
+                 toggleTaskStatusParent() pair everything (row
+                 rendering, the block ring, computeDayStats) reads
+                 through, plus a new 'forcedMissed' override value for
+                 forcing a blank/skip item to missed specifically
+                 (distinct from 'rejected', which stays reserved for
+                 vetoing a kid's own done mark — same denominator
+                 treatment either way).
+     1.03.049 — fixed the miss/skip links rendering on the wrong side:
+                 they were nested inside .item-body, which right-aligns
+                 under the label since that's a text column — moved
+                 them to be a top-level sibling of .item-body instead
+                 (same DOM position as the kid app's .item-actions),
+                 so they correctly pin to the left edge of the row in
+                 RTL. Also fixed a real listener leak in loadDay():
+                 the dayOverrides onSnapshot listener's unsubscribe
+                 function was never stored (only the days listener
+                 was), so every time a queue day got expanded a new
+                 listener stacked up without the old one ever being
+                 torn down. Added overridesUnsub tracking, same
+                 pattern as the existing dayUnsub, plus an error
+                 callback on that listener so a permissions/rules
+                 problem would at least surface in the console instead
+                 of failing silently.
+     1.03.050 — two more from the "flicker but nothing changes" and
+                 "where's reset" reports. (1) The flicker is almost
+                 certainly Firestore rolling back a rejected write:
+                 it applies a write to any active local listener
+                 optimistically before the server confirms it, then
+                 reverts if the server actually denies it (most likely
+                 a security-rules problem, unconfirmed pending Eli
+                 checking the rules) — that revert IS the flicker.
+                 Added a visible red banner (saveErrorBanner) that
+                 shows "השמירה נכשלה" for a few seconds whenever a
+                 write's .catch() fires, on both saveOverride() and
+                 writeTaskOverride(), so a failed write is now visible
+                 without needing devtools. (2) Re-added a persistent
+                 "↺" reset control, always rendered (never appears/
+                 disappears) — greyed out and inert with no override
+                 active, teal and clickable the moment one exists. This
+                 sits alongside the tap-to-toggle interaction from
+                 1.03.048, not instead of it — both call the same
+                 writeTaskOverride(id, null) to clear.
+     1.03.051 — found the actual root cause of taps silently stopping
+                 working after the first few: saveOverride() and
+                 writeTaskOverride() both called loadQueue() and
+                 loadHistory() on EVERY single tap. Those aren't cheap —
+                 14 days × 2 collections and 60 days × 2 collections of
+                 Firestore reads, ~150 reads per tap — each resolving
+                 asynchronously and re-rendering the whole #content div
+                 when it finished. A few taps in a row queued up a pile
+                 of overlapping delayed renders; a click landing right
+                 as one of those finished could get its target element
+                 swapped out from under it mid-click. Confirmed via
+                 console: the first few taps updated
+                 currentDayData.taskOverrides correctly, a later one
+                 didn't touch it at all — consistent with the click
+                 event itself getting lost to a DOM replacement, not a
+                 write or rules failure. Replaced both calls with
+                 scheduleQueueHistoryRefresh(), a 600ms debounce — a
+                 burst of taps now triggers exactly one rescan after
+                 tapping stops, instead of one storm per tap. The
+                 currently-expanded day's own ring/list was never
+                 affected by this (it updates straight from the
+                 onSnapshot listener) — this only touches the
+                 accordion header badges for days not currently open.
+     1.03.052 — the REAL bug, confirmed directly in the Firestore
+                 console: writeTaskOverride() used
+                 .set({'taskOverrides.<id>': value}, {merge:true}) to
+                 target one nested field. That dotted string is only
+                 interpreted as a nested path by .update() — .set()
+                 with merge:true takes it completely literally, so it
+                 created an actual top-level field named e.g.
+                 "taskOverrides.brush_am" (dot included in the literal
+                 field name), sitting as a sibling of the real
+                 taskOverrides map, not inside it. The write always
+                 succeeded — no error, no rejection — it just landed
+                 on a field the app never reads, which is exactly why
+                 taps produced zero visible change with nothing in the
+                 console: not a permissions problem, not a render
+                 problem, just the wrong field path this whole time.
+                 Switched to firestoreOverridesRef.update(patch), which
+                 is what actually honors dot-notation nesting (and
+                 still supports FieldValue.delete() for clearing).
+                 .update() throws on a nonexistent document, so an
+                 empty .set({}, {merge:true}) runs first to guarantee
+                 the doc exists before the real update. Any
+                 "taskOverrides.<id>" literal fields already sitting at
+                 the top level of existing dayOverrides docs from
+                 before this fix are harmless leftover clutter — the
+                 app never reads them — safe to delete manually in the
+                 Firestore console or just ignore.
+     1.03.053 — this app never had the kid app's "instant local update,
+                 sync in background" pattern — every write waited for
+                 the full Firestore round-trip before the screen showed
+                 anything, which is what read as a "flicker" on every
+                 tap: a visible delay, then a sudden full-list redraw.
+                 saveOverride() and writeTaskOverride() now update
+                 currentDayData and call renderContent() immediately,
+                 synchronously, before the network write even starts —
+                 the actual write still happens in the background, same
+                 as before. Added the same sync-status dot the kid app
+                 already has (grey "טוען.../מעדכן..." while
+                 loading/saving, green "מסונכרן" once confirmed, yellow
+                 "לא מסונכרן" if a write fails) next to the mode badge,
+                 replacing the old static "מסונכרן בזמן אמת" text. The
+                 onSnapshot listener still fires once Firestore confirms
+                 the write and re-renders again, but by then the content
+                 already matches what's on screen, so that second render
+                 is invisible.
+     1.03.054 — the remaining flicker after 1.03.053 wasn't the network
+                 wait, it was renderContent() itself: every task tap
+                 tore down and rebuilt the ENTIRE day detail (every row
+                 in every block) or, worse, the entire queue accordion
+                 (all ~14 collapsed day headers plus the expanded day's
+                 full detail) for a single checkbox. That's a real,
+                 visible repaint/scroll-jump regardless of how fast the
+                 data changed. Added patchTaskRow(taskId): rebuilds just
+                 that one row via buildTaskRowEl() and swaps it in
+                 place, then patches only its block's ring/count
+                 (data-block-ring/data-block-count) and the day's own
+                 completion ring (#daySummaryRing) directly — nothing
+                 else in the DOM is touched. writeTaskOverride() now
+                 calls this instead of renderContent() on its hot path.
+                 Falls back to a full renderContent() if the row isn't
+                 currently in the DOM (collapsed block, different tab),
+                 so correctness doesn't depend on the optimization.
+                 Also closed the other half of the flicker: the
+                 Firestore confirmation echo (loadDay()'s merge()) was
+                 still calling a full renderContent() every time even
+                 when the confirmed data was identical to what had
+                 already been patched in — added a JSON.stringify
+                 comparison against the current currentDayData and skip
+                 the render when nothing actually changed. A genuinely
+                 new change (different device, kid's own live edits)
+                 still renders normally either way.
+     1.03.055 — two more render-churn fixes.
+                 (1) "היום" tab had a visible delay every time you
+                 switched to it, unlike לבדיקה/היסטוריה which render
+                 instantly from already-loaded lists. Cause: loadDay()
+                 tore down and re-subscribed its Firestore listeners
+                 from scratch on every call, including switching back
+                 to a day already loaded moments earlier, waiting on a
+                 fresh round-trip before showing anything. Added
+                 dayDataCache (dateKey -> last known merged data) —
+                 loadDay() now renders instantly from cache if
+                 available, then the live listener refreshes normally
+                 in the background.
+                 (2) the delayed flicker "once the update completes"
+                 was scheduleQueueHistoryRefresh()'s loadQueue() call —
+                 its completion unconditionally called a full
+                 renderContent(), tearing down and rebuilding the
+                 currently-expanded queue day's entire body again, even
+                 though patchTaskRow had already applied the same
+                 content correctly the moment you tapped. That rebuild
+                 replays the accordion-body's CSS open animation, which
+                 is exactly what read as a delayed flicker. Added
+                 patchQueueHeaders(): updates just the %/star/status
+                 badge on each collapsed day row (data-queue-header) in
+                 place, never touching the expanded day's body at all.
+                 loadQueue() now calls this instead of renderContent()
+                 whenever a day is expanded.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -757,9 +980,15 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 .item-late-flag{font-size:10px;color:var(--late);font-weight:700;}
 .item-action-btn{font-size:10px;padding:3px 9px;border-radius:8px;border:1px solid;cursor:pointer;font-weight:700;}
 .btn-approve{color:var(--done);border-color:var(--done);background:rgba(52,201,94,.1);}
-.btn-restore{color:var(--teal);border-color:var(--teal);background:rgba(42,124,120,.08);}
-.item-reject-toggle{font-size:16px;color:var(--ink-faint);cursor:pointer;flex-shrink:0;padding:4px;}
-.item.rejected .item-reject-toggle{color:var(--void);}
+.item.editable{cursor:pointer;}
+.item-actions{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.item-link{font-size:11px;cursor:pointer;white-space:nowrap;color:var(--ink-faint);border-bottom:1px dotted var(--ink-faint);padding-bottom:1px;}
+.item-link.skip-link{color:var(--skip);opacity:.6;border-color:var(--skip);}
+.item-link.skip-link.active{opacity:1;font-weight:600;}
+.item-link.miss-link{color:var(--miss);opacity:.6;border-color:var(--miss);}
+.item-link.miss-link.active{opacity:1;font-weight:600;}
+.item-reset{font-size:14px;color:var(--ink-faint);opacity:.3;cursor:default;padding:2px 3px;}
+.item-reset.active{opacity:1;color:var(--teal);cursor:pointer;font-weight:700;}
 
 .queue-empty{text-align:center;padding:40px 20px;color:var(--ink-faint);}
 .queue-empty-emoji{font-size:36px;margin-bottom:10px;}
@@ -817,7 +1046,12 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 .confirm-btn.positive{background:var(--done);color:#fff;}
 .confirm-btn.neutral{background:var(--teal);color:#fff;}
 
-.mode-badge{padding:8px 14px 0;font-size:10px;color:var(--ink-faint);text-align:center;}
+.mode-badge{padding:8px 14px 0;font-size:10px;color:var(--ink-faint);text-align:center;display:flex;align-items:center;justify-content:center;gap:5px;}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:#bbb;flex-shrink:0;}
+.sync-dot.grey{background:#bbb;}
+.sync-dot.green{background:#34c95e;}
+.sync-dot.yellow{background:#e0b400;}
+.save-error-banner{margin:8px 14px 0;padding:8px 12px;background:rgba(224,71,58,.14);border:1px solid rgba(224,71,58,.35);border-radius:8px;color:var(--miss);font-size:11px;text-align:center;font-weight:700;}
 .footer{
   flex-shrink:0;text-align:center;padding:10px 12px;
   font-family:var(--font-mono);font-size:9px;color:var(--ink-faint);
@@ -842,13 +1076,14 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
     <div class="tab" id="tabHistory">היסטוריה</div>
   </div>
 </div>
-<div class="mode-badge" id="modeBadge"></div>
+<div class="mode-badge" id="modeBadge"><span class="sync-dot" id="syncDot"></span><span id="syncText"></span></div>
+<div class="save-error-banner" id="saveErrorBanner" style="display:none;"></div>
 
 <div class="content" id="content"></div>
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.045</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.055</div>
 
 <script>
 /* ============================================================
@@ -1013,6 +1248,7 @@ let expandedBlocks = new Set(); // collapsed by default everywhere now — each 
 let usingFirebase = false;
 let db = null;
 let dayUnsub = null;
+let overridesUnsub = null;
 let weeklyUnsub = null;
 
 function blockOf(id){ return BLOCKS.find(b=>b.id===id); }
@@ -1041,12 +1277,15 @@ function computeDayStats(dayData, tasks){
   // kid app's render()/simpleStatsFor().
   tasks.filter(t=>t.block!=='practice').forEach(t=>{
     const s = state[t.id];
-    if(s && s.status==='skip') return;
+    const ov = overrides[t.id];
+    if(ov === 'forcedSkip') return; // parent-forced skip, excluded from denom same as a real skip
+    if(!ov && s && s.status==='skip') return; // kid's own skip, no override on it
     denomCount++;
     perBlock[t.block].denom++;
-    const rejected = overrides[t.id] === 'rejected';
+    const rejected = ov === 'rejected';
+    const forcedDone = ov === 'forcedDone';
     const blockVoided = !!blockVoids[t.block];
-    const countsAsDone = s && s.status==='done' && !rejected && !blockVoided && !dayVoided;
+    const countsAsDone = ((s && s.status==='done') || forcedDone) && !rejected && !blockVoided && !dayVoided;
     if(countsAsDone){ doneCount++; perBlock[t.block].done++; }
   });
   const pct = denomCount ? Math.round(doneCount/denomCount*100) : 0;
@@ -1114,17 +1353,48 @@ function saveOverridesLocal(dateKey, overrides){
 
 let firestoreDayRef=null, firestoreOverridesRef=null;
 
+let dayDataCache = {}; // dateKey -> last known merged day data, so switching tabs back to an already-loaded day (esp. "today") doesn't have to wait on a fresh Firestore round-trip every time
 function loadDay(dateKey){
   loadWeeklyStars(dateKey);
+  // Render instantly from cache if we've already loaded this date before
+  // (this is what makes switching back to "today" feel as instant as
+  // switching between queue/history already did — those render from an
+  // already-loaded list, "today" was re-subscribing from scratch every
+  // time). The live listener below still runs right after and will
+  // correct anything that's actually changed since.
+  if(dayDataCache[dateKey]){
+    currentDayData = dayDataCache[dateKey];
+    if(viewingDate===dateKey) renderContent();
+  }
   if(usingFirebase){
     if(dayUnsub) dayUnsub();
+    if(overridesUnsub) overridesUnsub();
     const dayRef = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID).collection('days').doc(dateKey);
     const overridesRef = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID).collection('dayOverrides').doc(dateKey);
     firestoreDayRef = dayRef; firestoreOverridesRef = overridesRef;
     let base = {tasks:{}, bonus:{}}, overrides = {};
-    const merge = ()=>{ currentDayData = {...base, ...overrides}; if(viewingDate===dateKey) renderContent(); };
+    // Once a write is applied optimistically (see writeTaskOverride/
+    // saveOverride), the eventual Firestore confirmation echo lands
+    // here too and would otherwise trigger a second, full renderContent()
+    // — invisible in content but still a real DOM teardown/rebuild that
+    // can flash or reset scroll position. Comparing against what's
+    // already on screen and skipping the render when nothing actually
+    // changed removes that second flicker entirely; a genuinely new
+    // change (a different device, the kid's own live edits) still
+    // renders normally.
+    const merge = ()=>{
+      const next = {...base, ...overrides};
+      dayDataCache[dateKey] = next;
+      if(viewingDate===dateKey){
+        const changed = JSON.stringify(next) !== JSON.stringify(currentDayData);
+        currentDayData = next;
+        if(changed) renderContent();
+      } else {
+        currentDayData = next;
+      }
+    };
     dayUnsub = dayRef.onSnapshot(doc=>{ base = doc.exists ? doc.data() : {tasks:{},bonus:{}}; merge(); });
-    overridesRef.onSnapshot(doc=>{ overrides = doc.exists ? doc.data() : {}; merge(); });
+    overridesUnsub = overridesRef.onSnapshot(doc=>{ overrides = doc.exists ? doc.data() : {}; merge(); }, err=>console.error('overrides listener failed', err));
   } else {
     const base = loadDayLocal(dateKey);
     const overrides = loadOverridesLocal(dateKey);
@@ -1174,26 +1444,214 @@ function withEditedFlag(patch){
   return currentDayData.dayStatus === 'closed' ? {...patch, editedAfterClose:true} : patch;
 }
 
+let saveErrorTimeout = null;
+// Firestore applies a write to any active local listener optimistically
+// (before the server confirms it), then rolls it back if the server
+// actually rejects it — most commonly a security-rules denial. That
+// rollback is exactly what a "flicker but nothing really changed" looks
+// like: the row briefly shows the new state, then the listener fires
+// again with the server's rejection and snaps back. Silent otherwise —
+// this makes it visible instead of leaving it a mystery.
+function showSaveError(){
+  const el = document.getElementById('saveErrorBanner');
+  if(!el) return;
+  el.textContent = '⚠ השמירה נכשלה — ייתכן שאין הרשאה בשרת, או שאין חיבור';
+  el.style.display = 'block';
+  clearTimeout(saveErrorTimeout);
+  saveErrorTimeout = setTimeout(()=>{ el.style.display='none'; }, 7000);
+}
+
+// loadQueue()/loadHistory() are NOT cheap: 14 days × 2 collections and
+// 60 days × 2 collections of Firestore reads respectively, ~150 reads
+// total. Firing that on every single tap (as this used to) queued up a
+// pile of overlapping async renders — quick consecutive taps meant a
+// later tap's render could get replaced out from under it by an
+// earlier tap's delayed loadQueue/loadHistory callback finishing after
+// it, which is what "works a few times then silently stops" actually
+// was. Debounced instead: only the LAST write in a burst triggers the
+// rescan, ~600ms after tapping stops. The thing you're actually looking
+// at (the expanded day's own ring/list) still updates instantly either
+// way, since that comes straight from the onSnapshot listener, not from
+// this — this debounce only affects the accordion header badges for
+// days you're not currently looking at.
+let refreshQueueHistoryTimeout = null;
+function scheduleQueueHistoryRefresh(){
+  clearTimeout(refreshQueueHistoryTimeout);
+  refreshQueueHistoryTimeout = setTimeout(()=>{ loadQueue(); loadHistory(); }, 600);
+}
+
 function saveOverride(patch){
   const dateKey = viewingDate;
   const current = loadOverridesLocal(dateKey);
   const merged = {...current, ...patch, updatedAt: new Date().toISOString()};
   if(usingFirebase && firestoreOverridesRef){
-    firestoreOverridesRef.set(merged, {merge:true}).catch(err=>console.error('override write failed', err));
+    // Optimistic: apply it to the screen right away instead of waiting
+    // on the round-trip. The onSnapshot listener will also fire once
+    // Firestore confirms it, but by then the content already matches,
+    // so that second render is invisible — no pop, no flicker, just an
+    // instant update with the sync dot quietly doing its thing in the
+    // background.
+    currentDayData = {...currentDayData, ...merged};
+    renderContent();
+    setSyncStatus('saving');
+    firestoreOverridesRef.set(merged, {merge:true})
+      .then(()=> setSyncStatus('synced'))
+      .catch(err=>{ console.error('override write failed', err); setSyncStatus('error'); showSaveError(); });
   } else {
     saveOverridesLocal(dateKey, merged);
     currentDayData = {...currentDayData, ...merged};
     renderContent();
   }
-  // Any override can be written from inside a drilled-in day (today,
-  // queue-inline, or a closed history day) — refresh the queue/history
-  // summary lists in the background so their cached %/star rollups don't
-  // go stale until the parent happens to leave and re-enter the tab.
-  loadQueue();
-  loadHistory();
+  // Refresh the queue/history summary lists in the background so their
+  // cached %/star rollups don't go stale — debounced, see above.
+  scheduleQueueHistoryRefresh();
+}
+
+// Writing/clearing a single task's override the way saveOverride()
+// couldn't: saveOverride sends the *whole* taskOverrides map with
+// merge:true, but Firestore's merge:true does a recursive merge on
+// nested maps — a key that's simply missing from the object you send
+// is NOT removed server-side, it's left exactly as it was. That's why
+// "restore" silently did nothing: deleting a key locally and writing
+// the reduced map back never actually deleted it in Firestore.
+//
+// This targets the one field directly via a dot-path (taskOverrides.
+// <taskId>) — but that ONLY works through .update(), not .set(...,
+// {merge:true}). Confirmed directly in the Firestore console: a prior
+// version of this function used .set({['taskOverrides.'+taskId]:
+// value}, {merge:true}), and Firestore took that dotted string
+// completely literally — it created a real top-level field named
+// "taskOverrides.brush_am" (with the dot as part of the field name),
+// a sibling of the actual taskOverrides map, not a path into it. The
+// write itself never failed or errored, it just landed somewhere the
+// app never reads — which is exactly why it looked like "nothing
+// happens": no error, no rejection, just silently the wrong field.
+// .update() is what actually interprets dot-notation as a nested path
+// (and still supports FieldValue.delete() the same way). .update()
+// throws if the document doesn't exist yet, so we ensure it exists
+// first with a harmless empty merge, then do the real update.
+// Rebuilds just ONE task's row in place, plus its block's ring/count
+// and the day's overall completion ring — instead of the full
+// renderContent() teardown-and-rebuild (which recreates every row in
+// every block, plus the whole queue accordion if that's the active
+// tab). That full rebuild was the actual remaining source of
+// "flicker" even after writes became optimistic: swapping out
+// potentially 100+ DOM nodes for one checkbox tap causes a visible
+// repaint/scroll-jump no matter how fast the underlying data changed.
+// Falls back to a full renderContent() if the row isn't currently in
+// the DOM (collapsed block, different tab, etc.) — correctness first,
+// this is purely a smoothness optimization on top of it.
+function patchTaskRow(taskId){
+  const t = TASKS.find(x=>x.id===taskId);
+  const existingRow = t && document.querySelector(`[data-task-id="${taskId}"]`);
+  if(!t || !existingRow){ renderContent(); return; }
+
+  const canEdit = existingRow.classList.contains('editable');
+  existingRow.replaceWith(buildTaskRowEl(t, canEdit));
+
+  if(t.block === 'practice') return; // excluded from computeDayStats — nothing else to patch
+
+  const tasks = tasksForDate(viewingDate);
+  const stats = computeDayStats(currentDayData, tasks);
+  const bStats = stats.perBlock[t.block];
+  if(bStats){
+    const ringHolder = document.querySelector(`[data-block-ring="${t.block}"]`);
+    if(ringHolder){
+      const items = tasks.filter(x=>x.block===t.block);
+      ringHolder.outerHTML = buildBlockRingSVG(items, t.block);
+    }
+    const countHolder = document.querySelector(`[data-block-count="${t.block}"]`);
+    if(countHolder) countHolder.textContent = `${bStats.done}/${bStats.denom}`;
+  }
+  const daySummaryRing = document.getElementById('daySummaryRing');
+  if(daySummaryRing) daySummaryRing.innerHTML = ringSVG(stats.pct, '--done', 'dayRing');
+}
+
+// Writing/clearing a single task's override the way saveOverride()
+// couldn't: saveOverride sends the *whole* taskOverrides map with
+// merge:true, but Firestore's merge:true does a recursive merge on
+// nested maps — a key that's simply missing from the object you send
+// is NOT removed server-side, it's left exactly as it was. That's why
+// "restore" silently did nothing: deleting a key locally and writing
+// the reduced map back never actually deleted it in Firestore.
+//
+// This targets the one field directly via a dot-path (taskOverrides.
+// <taskId>) — but that ONLY works through .update(), not .set(...,
+// {merge:true}). Confirmed directly in the Firestore console: a prior
+// version of this function used .set({['taskOverrides.'+taskId]:
+// value}, {merge:true}), and Firestore took that dotted string
+// completely literally — it created a real top-level field named
+// "taskOverrides.brush_am" (with the dot as part of the field name),
+// a sibling of the actual taskOverrides map, not a path into it. The
+// write itself never failed or errored, it just landed somewhere the
+// app never reads — which is exactly why it looked like "nothing
+// happens": no error, no rejection, just silently the wrong field.
+// .update() is what actually interprets dot-notation as a nested path
+// (and still supports FieldValue.delete() the same way). .update()
+// throws if the document doesn't exist yet, so we ensure it exists
+// first with a harmless empty merge, then do the real update.
+function writeTaskOverride(taskId, value){
+  const dateKey = viewingDate;
+  if(usingFirebase && firestoreOverridesRef){
+    // Same optimistic pattern as saveOverride() — update currentDayData
+    // and patch the screen immediately, sync in the background, reflect
+    // progress via the dot instead of making the tap wait on the
+    // round-trip.
+    const optimisticOverrides = {...(currentDayData.taskOverrides||{})};
+    if(value === null) delete optimisticOverrides[taskId]; else optimisticOverrides[taskId] = value;
+    currentDayData = {...currentDayData, taskOverrides: optimisticOverrides};
+    patchTaskRow(taskId);
+
+    const fieldPath = `taskOverrides.${taskId}`;
+    const patch = {updatedAt: new Date().toISOString()};
+    patch[fieldPath] = (value === null) ? firebase.firestore.FieldValue.delete() : value;
+    setSyncStatus('saving');
+    firestoreOverridesRef.set({}, {merge:true})
+      .then(()=> firestoreOverridesRef.update(patch))
+      .then(()=> setSyncStatus('synced'))
+      .catch(err=>{ console.error('override write failed', err); setSyncStatus('error'); showSaveError(); });
+  } else {
+    const current = loadOverridesLocal(dateKey);
+    const overrides = {...(current.taskOverrides||{})};
+    if(value === null) delete overrides[taskId]; else overrides[taskId] = value;
+    const merged = {...current, taskOverrides: overrides, updatedAt: new Date().toISOString()};
+    saveOverridesLocal(dateKey, merged);
+    currentDayData = {...currentDayData, ...merged};
+    patchTaskRow(taskId);
+  }
+  scheduleQueueHistoryRefresh();
 }
 
 /* Queue: scan the last 14 days, keep any that aren't today and aren't closed */
+// Updates just the date-row badges (%/stars/status) in the queue
+// accordion, without touching the currently-expanded day's body. This
+// is what the debounced post-tap refresh (scheduleQueueHistoryRefresh)
+// uses instead of a full renderContent() — the expanded day's own
+// content is already correct (patchTaskRow already applied it the
+// moment you tapped), so rebuilding it again a moment later was pure
+// unnecessary churn: same content, but a real DOM teardown/rebuild
+// that replays the accordion-body open animation, which is exactly
+// what read as a delayed flicker after the write settled. Falls back
+// to a full render if the queue isn't actually on screen to patch
+// (e.g. it emptied out, or this is the very first load).
+function patchQueueHeaders(){
+  if(!queueDays.length){ renderContent(); return; }
+  let patchedAny = false;
+  queueDays.forEach(qd=>{
+    const header = document.querySelector(`[data-queue-header="${qd.date}"]`);
+    if(!header) return;
+    patchedAny = true;
+    const isOpen = qd.date === expandedDate;
+    const right = header.querySelector('.queue-day-right');
+    if(right) right.innerHTML = `
+      ${qd.stars ? `<div class="history-day-stars">⭐ ${qd.stars}</div>` : ''}
+      <div class="queue-pct">${qd.pct}%</div>
+      <div class="queue-status ${qd.dayStatus}">${qd.dayStatus==='pending_review' ? 'ממתין' : 'בתהליך'}</div>
+      <div class="day-accordion-toggle">${isOpen ? '✕' : '‹'}</div>`;
+  });
+  if(!patchedAny) renderContent();
+}
+
 function loadQueue(){
   const days = [];
   for(let i=1;i<=14;i++){
@@ -1219,7 +1677,7 @@ function loadQueue(){
     )).then(results=>{
       queueDays = results.filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
       updateQueueBadge();
-      if(activeTab==='queue') renderContent();
+      if(activeTab==='queue'){ expandedDate ? patchQueueHeaders() : renderContent(); }
     });
   } else {
     queueDays = days.map(dateKey=>{
@@ -1234,7 +1692,7 @@ function loadQueue(){
       return {date:dateKey, pct:stats.pct, stars:starsEarnedFor(merged), dayStatus: base.dayStatus||'active'};
     }).filter(Boolean).sort((a,b)=> b.date.localeCompare(a.date));
     updateQueueBadge();
-    if(activeTab==='queue') renderContent();
+    if(activeTab==='queue'){ expandedDate ? patchQueueHeaders() : renderContent(); }
   }
 }
 function updateQueueBadge(){
@@ -1292,16 +1750,47 @@ function loadHistory(){
 /* ============================================================
    ACTIONS
    ============================================================ */
-function toggleTaskReject(taskId){
-  const overrides = {...(currentDayData.taskOverrides||{})};
-  if(overrides[taskId]==='rejected') delete overrides[taskId];
-  else overrides[taskId] = 'rejected';
-  saveOverride(withEditedFlag({taskOverrides: overrides}));
+// What a task LOOKS like right now, after any parent override is
+// applied on top of the kid's own mark. 'rejected' (kid marked done,
+// parent vetoed it) displays like a miss.
+function effectiveStatusOf(taskId){
+  const s = (currentDayData.tasks||{})[taskId];
+  const kidStatus = s ? s.status : null;
+  const ov = (currentDayData.taskOverrides||{})[taskId];
+  if(ov === 'forcedDone') return 'done';
+  if(ov === 'forcedSkip') return 'skip';
+  if(ov === 'forcedMissed') return 'missed';
+  if(ov === 'rejected') return 'missed';
+  return kidStatus || 'pending';
+}
+// Same tap-to-toggle interaction as the kid app (tap the row for done,
+// small text links for skip/missed) — this is what actually decides
+// which override value to write. Tapping whatever's already active
+// toggles it back off (clears the override via writeTaskOverride(id,
+// null), which always falls back to exactly what the kid marked —
+// there's no separate "restore" button needed, the toggle IS the
+// restore). Tapping a different state overwrites whatever override
+// was there, same as the kid app can only be in one state at a time.
+function toggleTaskStatusParent(taskId, targetStatus){
+  const s = (currentDayData.tasks||{})[taskId];
+  const kidStatus = s ? s.status : null;
+  if(effectiveStatusOf(taskId) === targetStatus){
+    writeTaskOverride(taskId, null);
+    return;
+  }
+  if(targetStatus === kidStatus){
+    // matches what the kid actually marked — no override needed at all
+    writeTaskOverride(taskId, null);
+  } else if(targetStatus === 'done'){
+    writeTaskOverride(taskId, kidStatus === 'done' ? null : 'forcedDone');
+  } else if(targetStatus === 'skip'){
+    writeTaskOverride(taskId, 'forcedSkip');
+  } else if(targetStatus === 'missed'){
+    writeTaskOverride(taskId, kidStatus === 'done' ? 'rejected' : 'forcedMissed');
+  }
 }
 function approveLate(taskId){
-  const overrides = {...(currentDayData.taskOverrides||{})};
-  overrides[taskId] = 'approved';
-  saveOverride(withEditedFlag({taskOverrides: overrides}));
+  writeTaskOverride(taskId, 'approved');
 }
 
 function animateBlockClose(blockId, after){
@@ -1316,7 +1805,7 @@ function animateBlockClose(blockId, after){
 // Same idea as the kid app's per-block ring — one arc segment per task,
 // colored by status. A rejected "done" task counts visually as a miss,
 // matching how its status-dot already renders in the item row below.
-function buildBlockRingSVG(items, dayData){
+function buildBlockRingSVG(items, blockId){
   const r = 13, circumference = 2 * Math.PI * r;
   const n = items.length || 1;
   const segLen = circumference / n;
@@ -1325,20 +1814,16 @@ function buildBlockRingSVG(items, dayData){
   let cumulative = 0;
   let segsHtml = '';
   items.forEach(t=>{
-    const s = (dayData.tasks||{})[t.id];
-    const rejected = (dayData.taskOverrides||{})[t.id] === 'rejected';
-    const status = s ? s.status : null;
-    const color = !status ? 'var(--paper-edge)' :
-      rejected ? 'var(--miss)' :
-      status==='done' ? 'var(--done)' :
-      status==='missed' ? 'var(--miss)' :
-      status==='skip' ? 'var(--skip)' : 'var(--paper-edge)';
+    const effStatus = effectiveStatusOf(t.id);
+    const color = effStatus==='done' ? 'var(--done)' :
+      effStatus==='missed' ? 'var(--miss)' :
+      effStatus==='skip' ? 'var(--skip)' : 'var(--paper-edge)';
     const dashOffset = -(cumulative + gap/2);
     segsHtml += `<circle class="block-ring-seg" cx="16" cy="16" r="${r}" style="stroke:${color};stroke-dasharray:${arcLen} ${circumference-arcLen};stroke-dashoffset:${dashOffset}"></circle>`;
     cumulative += segLen;
   });
   return `
-    <div class="block-ring-wrap">
+    <div class="block-ring-wrap" data-block-ring="${blockId}">
       <svg class="block-ring" viewBox="0 0 32 32">
         <circle class="block-ring-track" cx="16" cy="16" r="${r}"></circle>
         ${segsHtml}
@@ -1527,6 +2012,7 @@ function renderQueueList(content){
     const d = dateFromKey(qd.date);
     const header = document.createElement('div');
     header.className = 'day-accordion-header' + (isOpen ? ' open' : '');
+    header.dataset.queueHeader = qd.date;
     header.innerHTML = `
       <div class="queue-day-left">
         <div class="queue-day-date">${d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})}</div>
@@ -1675,6 +2161,85 @@ function renderHistoryDayDetail(content){
   renderDayDetail(content, {standalone:false, showCtxBanner:false});
 }
 
+// Shared row builder for both the regular block sections and the
+// practice section. canEdit gates every interactive control — true only
+// while dayStatus !== 'closed' — covers both today's in-progress day and
+// the pending-review queue. A closed
+// day always renders read-only rows with no controls at all; the only
+// way back in is "החזר ל'לבדיקה'" first.
+// Parent overrides (rejected/forcedDone/forcedSkip) only ever shadow the
+// kid's own tasks[id] entry — never overwrite it — so "restore" always
+// falls back to exactly what the kid actually marked.
+// Shared row builder for both the regular block sections and the
+// practice section. canEdit gates every interactive control — true only
+// while dayStatus !== 'closed' — covers both today's in-progress day and
+// the pending-review queue. A closed day always renders read-only rows
+// with no controls at all; the only way back in is "החזר ל'לבדיקה'"
+// first.
+// Interaction deliberately mirrors the kid app exactly: tap the row to
+// toggle done, small text links for skip/missed — same as
+// buildTaskItemEl() there. Every action goes through
+// toggleTaskStatusParent(), which only ever writes/clears the overrides
+// layer (writeTaskOverride) — the kid's own tasks[id] entry is never
+// touched, so tapping an already-active state back off always lands
+// exactly on what the kid actually marked. No separate restore button:
+// the toggle itself is the restore.
+function buildTaskRowEl(t, canEdit){
+  const s = (currentDayData.tasks||{})[t.id];
+  const status = s ? s.status : 'pending';
+  const ov = (currentDayData.taskOverrides||{})[t.id];
+  const approved = ov === 'approved';
+  const effStatus = effectiveStatusOf(t.id);
+  const isLate = status==='done' && s.late && effStatus==='done';
+  const row = document.createElement('div');
+  row.className = 'item ' + effStatus + (canEdit ? ' editable' : '');
+  row.dataset.taskId = t.id;
+  const dotIcon = effStatus==='done' ? '✓' : effStatus==='missed' ? '✕' : effStatus==='skip' ? '–' : '';
+  let lateRow = '';
+  if(status==='done' && effStatus==='done'){
+    if(isLate && approved){
+      lateRow = `<div class="item-late-row"><span class="item-late-flag" style="color:var(--done);">✓ אושר על אף האיחור</span></div>`;
+    } else if(isLate){
+      lateRow = `<div class="item-late-row">
+        <span class="item-late-flag">⚠ סומן באיחור</span>
+        ${canEdit ? `<span class="item-action-btn btn-approve" data-approve="${t.id}">אשר</span>` : ''}
+      </div>`;
+    } else {
+      lateRow = `<div class="item-late-row"><span class="item-late-flag" style="color:var(--done);opacity:.7;">✓ בזמן</span></div>`;
+    }
+  }
+  const hasOverride = !!ov;
+  row.innerHTML = `
+    <div class="status-dot ${effStatus}">${dotIcon}</div>
+    <div class="item-body">
+      <div class="item-label">${t.label}</div>
+      ${s ? `<div class="item-time">${formatTime(s.ts)}</div>` : ''}
+      ${lateRow}
+    </div>
+    ${canEdit ? `<div class="item-actions">
+      <span class="item-link miss-link${effStatus==='missed'?' active':''}" data-a="miss">לא ביצעתי ✕</span>
+      <span class="item-link skip-link${effStatus==='skip'?' active':''}" data-a="skip">דילוג ↷</span>
+      <span class="item-reset${hasOverride?' active':''}" data-a="reset" title="איפוס לסימון המקורי של הילד/ה">↺</span>
+    </div>` : ''}`;
+  const approveBtn = row.querySelector('[data-approve]');
+  if(approveBtn) approveBtn.addEventListener('click', (e)=>{ e.stopPropagation(); approveLate(t.id); });
+  if(canEdit){
+    row.addEventListener('click', ()=>toggleTaskStatusParent(t.id, 'done'));
+    const missLink = row.querySelector('[data-a="miss"]');
+    if(missLink) missLink.addEventListener('click', (e)=>{ e.stopPropagation(); toggleTaskStatusParent(t.id, 'missed'); });
+    const skipLink = row.querySelector('[data-a="skip"]');
+    if(skipLink) skipLink.addEventListener('click', (e)=>{ e.stopPropagation(); toggleTaskStatusParent(t.id, 'skip'); });
+    // Always present so its position never shifts — greyed out and
+    // inert when there's nothing to reset, active the moment any
+    // override exists. A control that only sometimes appears reads as
+    // a possible bug; always-there-but-disabled doesn't.
+    if(hasOverride){
+      const resetLink = row.querySelector('[data-a="reset"]');
+      if(resetLink) resetLink.addEventListener('click', (e)=>{ e.stopPropagation(); writeTaskOverride(t.id, null); });
+    }
+  }
+  return row;
+}
 function renderDayDetail(content, opts){
   const standalone = !opts || opts.standalone;
   const showCtxBanner = !opts || opts.showCtxBanner !== false;
@@ -1705,7 +2270,7 @@ function renderDayDetail(content, opts){
   }).join('');
   summary.innerHTML = `
     <div class="summary-card">
-      ${ringSVG(stats.pct, '--done', 'dayRing')}
+      <div id="daySummaryRing">${ringSVG(stats.pct, '--done', 'dayRing')}</div>
       <div class="summary-caption">השלמה</div>
     </div>
     <div class="summary-card">
@@ -1736,11 +2301,13 @@ function renderDayDetail(content, opts){
 
   const actions = document.createElement('div');
   actions.className = 'day-actions';
-  const voidBtn = document.createElement('div');
-  voidBtn.className = 'btn-void-day' + (stats.dayVoided ? ' active' : '');
-  voidBtn.textContent = stats.dayVoided ? 'שחזר יום' : 'בטל את היום';
-  voidBtn.addEventListener('click', confirmVoidDay);
-  actions.appendChild(voidBtn);
+  if(currentDayData.dayStatus !== 'closed'){
+    const voidBtn = document.createElement('div');
+    voidBtn.className = 'btn-void-day' + (stats.dayVoided ? ' active' : '');
+    voidBtn.textContent = stats.dayVoided ? 'שחזר יום' : 'בטל את היום';
+    voidBtn.addEventListener('click', confirmVoidDay);
+    actions.appendChild(voidBtn);
+  }
   if(currentDayData.dayStatus === 'closed'){
     const reopenBtn = document.createElement('div');
     reopenBtn.className = 'btn-close-day';
@@ -1765,20 +2332,22 @@ function renderDayDetail(content, opts){
     section.className = 'section' + (bStats.voided ? ' voided' : '');
     const header = document.createElement('div');
     header.className = 'section-header';
+    const canEditDay = currentDayData.dayStatus !== 'closed';
     header.innerHTML = `
       <div class="section-header-left">
-        ${buildBlockRingSVG(items, currentDayData)}
+        ${buildBlockRingSVG(items, block.id)}
         <div>
           <div class="section-title">${block.label}</div>
           <div class="section-sub">${block.sub}</div>
         </div>
       </div>
       <div class="section-meta">
-        <div class="section-count">${bStats.done}/${bStats.denom}</div>
-        <div class="void-block-link">${bStats.voided ? 'שחזר שלב' : 'בטל שלב'}</div>
+        <div class="section-count" data-block-count="${block.id}">${bStats.done}/${bStats.denom}</div>
+        ${canEditDay ? `<div class="void-block-link">${bStats.voided ? 'שחזר שלב' : 'בטל שלב'}</div>` : ''}
         <div class="section-chevron">${isOpen ? '▾' : '◂'}</div>
       </div>`;
-    header.querySelector('.void-block-link').addEventListener('click', (e)=>{ e.stopPropagation(); toggleBlockVoid(block.id); });
+    const voidBlockLink = header.querySelector('.void-block-link');
+    if(voidBlockLink) voidBlockLink.addEventListener('click', (e)=>{ e.stopPropagation(); toggleBlockVoid(block.id); });
     header.addEventListener('click', ()=>toggleParentBlock(block.id));
     section.appendChild(header);
 
@@ -1786,40 +2355,7 @@ function renderDayDetail(content, opts){
     itemsWrap.className = 'section-items';
     itemsWrap.dataset.blockItems = block.id;
     items.forEach(t=>{
-      const s = (currentDayData.tasks||{})[t.id];
-      const status = s ? s.status : 'pending';
-      const rejected = (currentDayData.taskOverrides||{})[t.id] === 'rejected';
-      const approved = (currentDayData.taskOverrides||{})[t.id] === 'approved';
-      const isLate = status==='done' && s.late;
-      const row = document.createElement('div');
-      row.className = 'item ' + (rejected ? 'rejected' : status);
-      const dotIcon = rejected ? '✕' : status==='done' ? '✓' : status==='missed' ? '✕' : status==='skip' ? '–' : '';
-      let lateRow = '';
-      if(status==='done' && !rejected){
-        if(isLate && approved){
-          lateRow = `<div class="item-late-row"><span class="item-late-flag" style="color:var(--done);">✓ אושר על אף האיחור</span></div>`;
-        } else if(isLate){
-          lateRow = `<div class="item-late-row">
-            <span class="item-late-flag">⚠ סומן באיחור</span>
-            <span class="item-action-btn btn-approve" data-approve="${t.id}">אשר</span>
-          </div>`;
-        } else {
-          lateRow = `<div class="item-late-row"><span class="item-late-flag" style="color:var(--done);opacity:.7;">✓ בזמן</span></div>`;
-        }
-      }
-      row.innerHTML = `
-        <div class="status-dot ${rejected?'rejected':status}">${dotIcon}</div>
-        <div class="item-body">
-          <div class="item-label">${t.label}</div>
-          ${s ? `<div class="item-time">${formatTime(s.ts)}</div>` : ''}
-          ${lateRow}
-        </div>
-        ${status==='done' ? `<div class="item-reject-toggle" data-reject-toggle="${t.id}">${rejected?'↺':'✕'}</div>` : ''}`;
-      const approveBtn = row.querySelector('[data-approve]');
-      if(approveBtn) approveBtn.addEventListener('click', ()=>approveLate(t.id));
-      const rejectToggle = row.querySelector('[data-reject-toggle]');
-      if(rejectToggle) rejectToggle.addEventListener('click', ()=>toggleTaskReject(t.id));
-      itemsWrap.appendChild(row);
+      itemsWrap.appendChild(buildTaskRowEl(t, currentDayData.dayStatus !== 'closed'));
     });
     section.appendChild(itemsWrap);
     content.appendChild(section);
@@ -1841,22 +2377,7 @@ function renderDayDetail(content, opts){
     const pitemsWrap = document.createElement('div');
     pitemsWrap.className = 'section-items';
     practiceItems.forEach(t=>{
-      const s = (currentDayData.tasks||{})[t.id];
-      const status = s ? s.status : 'pending';
-      const rejected = (currentDayData.taskOverrides||{})[t.id] === 'rejected';
-      const row = document.createElement('div');
-      row.className = 'item ' + (rejected ? 'rejected' : status);
-      const dotIcon = rejected ? '✕' : status==='done' ? '✓' : status==='missed' ? '✕' : status==='skip' ? '–' : '';
-      row.innerHTML = `
-        <div class="status-dot ${rejected?'rejected':status}">${dotIcon}</div>
-        <div class="item-body">
-          <div class="item-label">${t.label}</div>
-          ${s ? `<div class="item-time">${formatTime(s.ts)}</div>` : ''}
-        </div>
-        ${status==='done' ? `<div class="item-reject-toggle" data-reject-toggle="${t.id}">${rejected?'↺':'✕'}</div>` : ''}`;
-      const rejectToggle = row.querySelector('[data-reject-toggle]');
-      if(rejectToggle) rejectToggle.addEventListener('click', ()=>toggleTaskReject(t.id));
-      pitemsWrap.appendChild(row);
+      pitemsWrap.appendChild(buildTaskRowEl(t, currentDayData.dayStatus !== 'closed'));
     });
     psection.appendChild(pitemsWrap);
     content.appendChild(psection);
@@ -1905,13 +2426,26 @@ document.getElementById('tabToday').addEventListener('click', goToToday);
 document.getElementById('tabQueue').addEventListener('click', goToQueue);
 document.getElementById('tabHistory').addEventListener('click', goToHistory);
 
+function setSyncStatus(status){
+  const dot = document.getElementById('syncDot');
+  const text = document.getElementById('syncText');
+  if(!dot || !text) return;
+  dot.className = 'sync-dot';
+  if(status === 'loading'){ dot.classList.add('grey'); text.textContent = 'טוען...'; }
+  else if(status === 'saving'){ dot.classList.add('grey'); text.textContent = 'מעדכן...'; }
+  else if(status === 'synced'){ dot.classList.add('green'); text.textContent = 'מסונכרן'; }
+  else if(status === 'error'){ dot.classList.add('yellow'); text.textContent = 'לא מסונכרן'; }
+  else if(status === 'local'){ dot.classList.add('grey'); text.textContent = 'מצב מקומי (אותו דפדפן בלבד)'; }
+}
+
 function initFirebase(){
+  setSyncStatus('loading');
   firebase.initializeApp(FIREBASE_CONFIG);
   firebase.auth().signInAnonymously().then(()=>{
     try{
       db = firebase.firestore();
       usingFirebase = true;
-      document.getElementById('modeBadge').textContent = 'מסונכרן בזמן אמת';
+      setSyncStatus('synced');
       expandedBlocks = new Set();
       loadDay(todayKey);
       loadQueue();
@@ -1927,7 +2461,7 @@ function initFirebase(){
 }
 function initLocalMode(){
   console.log('DayCheck Parent: local-only mode — only works in the same browser the kid used.');
-  document.getElementById('modeBadge').textContent = 'מצב מקומי (אותו דפדפן בלבד)';
+  setSyncStatus('local');
   expandedBlocks = new Set();
   loadDay(todayKey);
   loadQueue();

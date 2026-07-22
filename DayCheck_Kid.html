@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.045
+     DayCheck_Kid · v1.03.055
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -890,6 +890,89 @@
                  week doesn't print "20+0". Every "שבוע X+Y" label in
                  the file (header subtitle, history week headers) now
                  goes through this helper.
+     1.03.046 — fixed a real data-loss bug: persist() always wrote the
+                 *entire* day doc (tasks: state, merge:false) from
+                 whatever was in memory. If the tab got reloaded (phone
+                 backgrounding/killing it, common on mobile) and a tap
+                 landed before the first Firestore snapshot came back,
+                 `state` in memory only held that one fresh tap —
+                 persist() would then overwrite the whole day with
+                 just that, silently erasing everything already
+                 recorded. Fixed by adding a `dataLoaded` guard: every
+                 tap handler (setStatus, toggleSkip, toggleMissed,
+                 toggleDoneFixed, toggleBonus) and persist() itself now
+                 refuse to do anything until the first onSnapshot
+                 callback has actually fired (moved dataLoaded=true
+                 outside the `if(doc.exists)` check, so it also covers
+                 a brand-new day with no doc yet). Also added a small
+                 visible sync-status dot in the badge that was just
+                 static text before: grey "טוען..." while loading, grey
+                 "מעדכן..." while a save is in flight, green "מסונכרן"
+                 once confirmed, yellow "לא מסונכרן" if a save fails
+                 (e.g. no connection) — simple and visible rather than
+                 a silent offline retry queue, per discussion.
+     1.03.047 — no changes in this file. Bumped to stay in sync: the
+                 parent app can now directly mark blank/skip/missed
+                 items (force-done/force-skip) instead of only
+                 rejecting the kid's existing done marks, and a day's
+                 edit controls are now fully locked once closed
+                 (dayStatus !== 'closed' governs editability
+                 end-to-end there). Nothing about how this app records
+                 or saves the kid's own marks changed.
+     1.03.048 — no changes in this file. Bumped to stay in sync: fixed
+                 a Firestore merge:true bug in the parent app's override
+                 restore (silently never actually deleted the field
+                 server-side), and reworked its item-editing UX to tap-
+                 the-row-to-toggle, matching this app's own interaction
+                 exactly. Nothing here changed.
+     1.03.049 — no changes in this file. Bumped to stay in sync: fixed
+                 the parent app's miss/skip links rendering on the
+                 wrong side (RTL placement bug) and a Firestore
+                 listener leak in its day-loading code. Nothing here
+                 changed.
+     1.03.050 — no changes in this file. Bumped to stay in sync: the
+                 parent app now shows a visible red banner if a save
+                 fails (previously silent — likely explains a reported
+                 "flicker but nothing changes," a Firestore rules
+                 rejection rolling back the optimistic local update),
+                 and re-added a persistent, always-visible reset
+                 control on each item there. Nothing here changed.
+     1.03.051 — no changes in this file. Bumped to stay in sync: found
+                 the real cause of parent-app taps silently stopping —
+                 loadQueue()/loadHistory() (~150 Firestore reads
+                 combined) were firing on every single tap there,
+                 queuing overlapping renders that could swap a click's
+                 target element out from under it. Now debounced to
+                 once per burst. Nothing here changed.
+     1.03.052 — no changes in this file. Bumped to stay in sync: the
+                 actual root cause of parent-app task taps doing
+                 nothing was confirmed directly in the Firestore
+                 console — a dotted-path .set()+merge:true call was
+                 creating a broken literal top-level field instead of
+                 writing into the nested taskOverrides map, silently,
+                 with no error. Switched to .update(), which correctly
+                 honors dot-notation nesting. Nothing here changed.
+     1.03.053 — no changes in this file. Bumped to stay in sync: the
+                 parent app now updates the screen immediately on a tap
+                 instead of waiting for the Firestore round-trip
+                 (matching this app's own instant-update pattern), with
+                 the same grey/green/yellow sync-status dot this app
+                 already has. Nothing here changed.
+     1.03.054 — no changes in this file. Bumped to stay in sync: the
+                 parent app's remaining flicker turned out to be full
+                 screen rebuilds on every tap, not the network wait —
+                 it now patches just the tapped row plus its counters
+                 in place, and skips a redundant re-render when the
+                 Firestore confirmation echo matches what's already on
+                 screen. Nothing here changed.
+     1.03.055 — no changes in this file. Bumped to stay in sync: fixed
+                 a delay switching back to the parent app's "היום" tab
+                 (added a per-day cache so it renders instantly instead
+                 of re-subscribing to Firestore from scratch every
+                 time), and a delayed flicker after edits settled there
+                 (the debounced queue refresh no longer rebuilds the
+                 expanded day's whole body, just the collapsed rows'
+                 badges). Nothing here changed.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -938,7 +1021,11 @@ body{
 .pct-ring-track{fill:none;stroke:rgba(255,255,255,.18);stroke-width:4;}
 .pct-ring-fill{fill:none;stroke:var(--done);stroke-width:4;stroke-linecap:round;transition:stroke-dashoffset .4s ease;filter:drop-shadow(0 0 3px rgba(52,201,94,.7));}
 .pct-ring-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-weight:700;font-size:12px;color:#fff;line-height:1;}
-.mode-badge{padding:8px 14px 0;font-size:10px;color:var(--ink-faint);text-align:center;}
+.mode-badge{padding:8px 14px 0;font-size:10px;color:var(--ink-faint);text-align:center;display:flex;align-items:center;justify-content:center;gap:5px;}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:#bbb;flex-shrink:0;}
+.sync-dot.grey{background:#bbb;}
+.sync-dot.green{background:#34c95e;}
+.sync-dot.yellow{background:#e0b400;}
 .topbar-extra{flex-shrink:0;background:var(--header-bg-2);padding:10px 16px;}
 
 .stars-row{display:flex;align-items:center;}
@@ -1193,14 +1280,14 @@ body{
 
   </div>
 </div>
-<div class="mode-badge" id="modeBadge"></div>
+<div class="mode-badge" id="modeBadge"><span class="sync-dot" id="syncDot"></span><span id="syncText"></span></div>
 
 <div id="completeBanner"></div>
 <div class="content notebook-bg" id="content"></div>
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.045 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.055 · built by Abba</div>
 
 <script>
 /* ============================================================
@@ -1366,6 +1453,26 @@ const appWeekNumber = weeksSinceAppStart();
 
 let state = {}; // taskId -> {status:'done'|'skip'|'missed', ts:ISOstring, late:bool}
 let bonusState = {}; // bonusTaskId -> {earned:true, ts:ISOstring}
+// Guards against writing before we've actually loaded today's real data.
+// Without this, a tap landing right after the page reloads (e.g. the
+// mobile OS killed the backgrounded tab and it just reopened) could fire
+// before Firestore's first snapshot arrives — at that instant `state` in
+// memory only holds that one fresh tap, and persist() would overwrite the
+// whole day's doc with just that, silently erasing everything else
+// already recorded. No taps are allowed to change anything until we know
+// what "today" actually looks like.
+let dataLoaded = false;
+function setSyncStatus(status){
+  const dot = document.getElementById('syncDot');
+  const text = document.getElementById('syncText');
+  if(!dot || !text) return;
+  dot.className = 'sync-dot';
+  if(status === 'loading'){ dot.classList.add('grey'); text.textContent = 'טוען...'; }
+  else if(status === 'saving'){ dot.classList.add('grey'); text.textContent = 'מעדכן...'; }
+  else if(status === 'synced'){ dot.classList.add('green'); text.textContent = 'מסונכרן'; }
+  else if(status === 'error'){ dot.classList.add('yellow'); text.textContent = 'לא מסונכרן'; }
+  else if(status === 'local'){ dot.classList.add('grey'); text.textContent = 'מצב מקומי (אותו דפדפן בלבד)'; }
+}
 let weeklyStars = 0;
 let weeklyPractice = {piano:0, violin:0}; // distinct days marked done this week, per instrument
 let practiceGoalJustCelebrated = {piano:false, violin:false}; // guards re-firing the celebration while already at/above goal
@@ -1509,6 +1616,7 @@ function applyPracticeWeeklyDelta(taskId, prevStatus, newStatus){
   }
 }
 function setStatus(taskId, status){
+  if(!dataLoaded) return;
   const t = TASKS.find(x=>x.id===taskId);
   const block = blockOf(t.block);
   const prevStatus = state[taskId] ? state[taskId].status : null;
@@ -1520,22 +1628,26 @@ function setStatus(taskId, status){
   persist();
 }
 function toggleSkip(taskId){
+  if(!dataLoaded) return;
   const cur = state[taskId];
   if(cur && cur.status==='skip'){ applyPracticeWeeklyDelta(taskId, cur.status, null); delete state[taskId]; vibrate(15); render(); persist(); return; }
   setStatus(taskId, 'skip');
 }
 function toggleMissed(taskId){
+  if(!dataLoaded) return;
   const cur = state[taskId];
   if(cur && cur.status==='missed'){ applyPracticeWeeklyDelta(taskId, cur.status, null); delete state[taskId]; vibrate(15); render(); persist(); return; }
   setStatus(taskId, 'missed');
 }
 function toggleDoneFixed(taskId){
+  if(!dataLoaded) return;
   const cur = state[taskId];
   if(cur && cur.status==='done'){ applyPracticeWeeklyDelta(taskId, cur.status, null); delete state[taskId]; vibrate(15); render(); persist(); return; }
   setStatus(taskId, 'done');
 }
 
 function toggleBonus(bonusId){
+  if(!dataLoaded) return;
   const b = BONUS_TASKS.find(x=>x.id===bonusId);
   const cur = bonusState[bonusId];
   let delta = 0;
@@ -2086,11 +2198,18 @@ function localKey(){ return `checklist_${HOUSEHOLD}_${KID}_${dateKey}`; }
 function weeklyLocalKey(){ return `weekstars_${HOUSEHOLD}_${KID}_${weekKey}`; }
 
 function persist(){
+  if(!dataLoaded) return; // never write before we've confirmed what today's real data actually is
   const dayStatus = isDayComplete(applicableTasks()) ? 'pending_review' : 'active';
   if(usingFirebase && firestoreDocRef){
+    setSyncStatus('saving');
     firestoreDocRef.set({
       date: dateKey, dayOfWeek: dow, tasks: state, bonus: bonusState, dayStatus, updatedAt: new Date().toISOString()
-    }, {merge:false}).catch(err=>console.error('Firestore write failed', err));
+    }, {merge:false}).then(()=>{
+      setSyncStatus('synced');
+    }).catch(err=>{
+      console.error('Firestore write failed', err);
+      setSyncStatus('error');
+    });
   } else {
     localStorage.setItem(localKey(), JSON.stringify({tasks: state, bonus: bonusState}));
   }
@@ -2107,7 +2226,7 @@ function persistWeekly(){
 
 function initLocalMode(){
   console.log('DayCheck: running in local-only mode — Firebase config not set yet, data saved to this device only.');
-  document.getElementById('modeBadge').textContent = 'מצב מקומי (אותו דפדפן בלבד)';
+  setSyncStatus('local');
   const saved = localStorage.getItem(localKey());
   if(saved){
     const parsed = JSON.parse(saved);
@@ -2128,10 +2247,12 @@ function initLocalMode(){
       weeklyStars = parseFloat(savedWeekly) || 0; // legacy plain-number format
     }
   }
+  dataLoaded = true;
   render();
 }
 
 function initFirebase(){
+  setSyncStatus('loading');
   firebase.initializeApp(FIREBASE_CONFIG);
   firebase.auth().signInAnonymously().then(()=>{
     try{
@@ -2143,14 +2264,17 @@ function initFirebase(){
         .collection('kids').doc(KID)
         .collection('weeks').doc(weekKey);
       usingFirebase = true;
-      document.getElementById('modeBadge').textContent = 'מסונכרן בזמן אמת';
       firestoreDocRef.onSnapshot(doc=>{
         if(doc.exists){
           const data = doc.data();
           state = data.tasks || {};
           bonusState = data.bonus || {};
-          render();
         }
+        // Whether or not a doc exists yet (a brand-new day has none), we
+        // now know what "today" really looks like — safe to allow taps.
+        dataLoaded = true;
+        setSyncStatus('synced');
+        render();
       }, err=>{
         console.error('Firestore listen failed, falling back to local mode', err);
         usingFirebase = false;
@@ -2188,6 +2312,7 @@ const isPlaceholderConfig = FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY';
 if(isPlaceholderConfig){
   initLocalMode();
 } else {
+  setSyncStatus('loading');
   render();
 }
 </script>
