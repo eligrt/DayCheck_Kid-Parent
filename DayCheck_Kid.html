@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.055
+     DayCheck_Kid · v1.03.057
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -973,6 +973,30 @@
                  (the debounced queue refresh no longer rebuilds the
                  expanded day's whole body, just the collapsed rows'
                  badges). Nothing here changed.
+     1.03.056 — new "good morning" greeting popup on the day tab, fires
+                 once per real calendar day (not per app open — tracked
+                 via a persisted greeted-date flag, separate from the
+                 in-session guard so re-opening the app later the same
+                 day doesn't retrigger it). Thu/Fri/Sat it also carries
+                 a small gold nudge chip about the weekly star goal
+                 (WEEKLY_NUDGE_MSGS / WEEKLY_ACHIEVED_MSG /
+                 weeklyStarNoteFor) — deliberately quiet Sun–Wed and
+                 never commenting on the star count itself, since stars
+                 are voluntary/above-and-beyond contribution, not a
+                 daily quota, so a linear daily pace would be an unfair
+                 and inaccurate signal. Reuses the existing
+                 showCelebration() modal via a new optional opts.nudge
+                 chip rather than a separate popup system, and fires
+                 from the end of render() (after weeklyStars is fresh)
+                 rather than app-open, so it never collides with the
+                 phase/day-completion celebrations.
+     1.03.057 — the star-bar redesign was missed here the first time
+                 round (1.03.056 only updated the parent app's history
+                 tab) — this app has its own separate "היסטוריה" tab
+                 with the identical bar, and it still had the old
+                 brown/gold percentage-style track. Applied the exact
+                 same fix: weekStarRow() + week-star-note, same as the
+                 parent app now has.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -1079,6 +1103,11 @@ body{
 .celebration-card.big .celebration-emoji{font-size:58px;}
 .celebration-card.big .celebration-title{font-size:19px;}
 .celebration-card.big .celebration-ok{padding:11px 36px;font-size:14px;}
+.celebration-nudge{
+  background:linear-gradient(135deg, rgba(209,166,58,.22), rgba(240,215,140,.3));
+  border-radius:12px;padding:9px 12px;font-size:12px;font-weight:600;color:var(--gold-dark);
+  margin-bottom:16px;line-height:1.4;
+}
 
 /* content — faint ruled-paper texture */
 .content{
@@ -1110,6 +1139,11 @@ body{
 .section-bar-label{font-family:var(--font-mono);font-size:12px;font-weight:700;min-width:44px;text-align:left;flex-shrink:0;}
 .section-bar-track{flex:1;height:5px;background:var(--paper-edge);border-radius:3px;overflow:hidden;position:relative;}
 .section-bar-fill{position:absolute;top:0;bottom:0;right:0;border-radius:3px;transition:width .3s ease;}
+.week-star-block{margin-top:8px;}
+.week-star-toprow{display:flex;align-items:center;gap:8px;}
+.week-star-row{flex:1;display:flex;flex-wrap:wrap;gap:2px;}
+.week-star-row .star-icon{width:14px;height:14px;}
+.week-star-note{font-size:11px;color:var(--gold-dark);margin-top:6px;padding-top:6px;border-top:1px dashed var(--paper-edge);line-height:1.4;}
 .section-items{border-top:1px solid var(--paper-edge);overflow:hidden;max-height:0;transition:max-height .35s ease-in-out;}
 
 .item{
@@ -1287,7 +1321,7 @@ body{
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.055 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.057 · built by Abba</div>
 
 <script>
 /* ============================================================
@@ -1426,6 +1460,36 @@ function weekKeyFor(d){
 }
 const weekKey = weekKeyFor(today);
 const WEEKLY_STAR_GOAL = 15;
+// Weekly star nudge — stars are earned for voluntary, above-and-beyond
+// contribution (helping the family), not daily routine, so there's no
+// fair "expected pace per day" to hold him to. Instead: stay completely
+// quiet Sun–Wed, and only speak up Thu/Fri/Sat with a neutral, friendly
+// line about time remaining — never a comment on the number itself
+// (e.g. never "good start", since that reads badly at 1/15). If the
+// weekly target is already met, swap in a separate playful line instead
+// of just going silent (getDay(): Thu=4, Fri=5, Sat=6).
+const WEEKLY_NUDGE_MSGS = {
+  4: 'נותרו עוד שלושה ימים לצבור כוכבים לפרס השבועי 🙂',
+  5: 'סוף השבוע כבר כאן, יש עוד זמן לצבור כוכבים 😉',
+  6: 'שבת היום... יאללה... פוש אחרון לצבור כוכבים 🤩'
+};
+const WEEKLY_ACHIEVED_MSG = 'כבר הגעת ליעד השבועי! אבל מי אמר שאי אפשר לשבור שיא אישי ולהוסיף עוד כוכב? 😉';
+function weeklyStarNoteFor(dowVal, cur, target){
+  if(dowVal < 4) return null;
+  return cur >= target ? WEEKLY_ACHIEVED_MSG : WEEKLY_NUDGE_MSGS[dowVal];
+}
+// Used by the history tab's week card (this app's own history view, not
+// just the parent app's) — same star-icon row and quiet note treatment
+// in both places.
+function weeklyStarNoteHTML(cur){
+  const note = weeklyStarNoteFor(dow, cur, WEEKLY_STAR_GOAL);
+  return note ? `<div class="week-star-note">${note}</div>` : '';
+}
+function weekStarRow(cur, max){
+  let out = '';
+  for(let i=1; i<=max; i++) out += starSVG(i<=cur ? 'full' : 'empty');
+  return out;
+}
 // Continuity with the paper/Excel version this app replaced — not a
 // calendar week number, a "how long have we been doing this" counter.
 // PRIOR_WEEKS = weeks tracked on paper before switching to the app;
@@ -1559,11 +1623,13 @@ let dayWasComplete = false;
 function showCelebration(emoji, title, sub, opts={}){
   const overlay = document.getElementById('celebrationOverlay');
   const big = !!opts.big;
+  const nudgeHtml = opts.nudge ? `<div class="celebration-nudge">✨ ${opts.nudge}</div>` : '';
   overlay.innerHTML = `
     <div class="celebration-card${big?' big':''}">
       <div class="celebration-emoji">${emoji}</div>
       <div class="celebration-title">${title}</div>
       <div class="celebration-sub">${sub}</div>
+      ${nudgeHtml}
       <button class="celebration-ok" type="button">אישור</button>
     </div>`;
   overlay.classList.add('show');
@@ -1572,6 +1638,26 @@ function showCelebration(emoji, title, sub, opts={}){
     overlay.classList.remove('show');
     if(opts.onConfirm) opts.onConfirm();
   });
+}
+
+// "New day started" greeting — fires once per real calendar day (not
+// once per app open — he sometimes closes/reopens mid-day, which should
+// NOT retrigger this), the first time the day's real data has loaded.
+// Persisted in localStorage so a page reload later the same day doesn't
+// show it again; an in-memory guard also stops render() (which fires on
+// every task toggle) from re-evaluating after the first check each
+// session. Thu/Fri/Sat carries the weekly star nudge; other days are
+// just the plain greeting.
+let newDayGreetingChecked = false;
+function greetedLocalKey(){ return `greeted_${HOUSEHOLD}_${KID}`; }
+function maybeShowNewDayGreeting(){
+  if(newDayGreetingChecked || !dataLoaded) return;
+  newDayGreetingChecked = true;
+  if(localStorage.getItem(greetedLocalKey()) === dateKey) return;
+  localStorage.setItem(greetedLocalKey(), dateKey);
+  const dayLabel = today.toLocaleDateString('he-IL', {weekday:'long'});
+  const note = weeklyStarNoteFor(dow, weeklyStars, WEEKLY_STAR_GOAL);
+  showCelebration('☀️', 'בוקר טוב!', `יום ${dayLabel}, יום חדש התחיל`, note ? {nudge: note} : {});
 }
 
 function applicableTasks(){
@@ -1885,6 +1971,8 @@ function render(){
     const el = document.getElementById('practiceDots_'+p.instrument);
     if(el) el.innerHTML = practiceDotsHTML(p.instrument, p.target);
   });
+
+  maybeShowNewDayGreeting();
 }
 
 const STAR_PATH = "M12 2.5l2.6 5.62 6.15.9-4.45 4.37 1.05 6.14L12 16.6l-5.35 2.93 1.05-6.14L3.25 9.02l6.15-.9L12 2.5z";
@@ -2098,9 +2186,12 @@ function renderHistoryWeeks(rows){
         <div class="section-bar-track"><div class="section-bar-fill" style="width:${w.pct}%;background:var(--teal);"></div></div>
         <span class="section-bar-label" style="color:var(--teal-dark);">${w.pct}%</span>
       </div>
-      <div class="section-bar-row">
-        <div class="section-bar-track"><div class="section-bar-fill" style="width:${Math.max(0, Math.min(100, Math.round(w.stars/WEEKLY_STAR_GOAL*100)))}%;background:var(--gold);"></div></div>
-        <span class="section-bar-label" style="color:var(--gold-dark);">⭐ ${w.stars}</span>
+      <div class="week-star-block">
+        <div class="week-star-toprow">
+          <div class="week-star-row">${weekStarRow(w.stars, WEEKLY_STAR_GOAL)}</div>
+          <span class="section-bar-label" style="color:var(--gold-dark);">⭐ ${w.stars}</span>
+        </div>
+        ${w.weekKey === weekKey ? weeklyStarNoteHTML(w.stars) : ''}
       </div>`;
     header.addEventListener('click', ()=>{
       if(expandedHistoryWeeks.has(w.weekKey)) expandedHistoryWeeks.delete(w.weekKey);

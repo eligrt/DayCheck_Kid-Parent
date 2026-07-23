@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.055
+     DayCheck_Parent · v1.03.057
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -841,6 +841,27 @@
                  place, never touching the expanded day's body at all.
                  loadQueue() now calls this instead of renderContent()
                  whenever a day is expanded.
+     1.03.056 — history tab: replaced the weekly star bar (a plain gold
+                 percentage-style track, same look as the daily % bar)
+                 with a row of individual star icons (weekStarRow(),
+                 reusing the existing starSVG full/empty icons), filling
+                 right-to-left same as the rest of the app. Also added a
+                 small quiet status line beneath it (week-star-note) —
+                 shown only under the current/open week's card, never
+                 past ones — that appears Thu/Fri/Sat with a neutral
+                 nudge about time left toward the weekly goal, or a
+                 separate playful line once the goal's already met
+                 (weeklyStarNoteFor/WEEKLY_NUDGE_MSGS/
+                 WEEKLY_ACHIEVED_MSG — same logic and copy as the kid
+                 app's new new-day popup, kept in sync by hand since the
+                 two apps don't share code). No leading emoji here
+                 (kept for the kid app's popup version only).
+     1.03.057 — no changes in this file. Bumped to stay in sync: the kid
+                 app's own separate history tab had the same old brown/
+                 gold star bar (missed in 1.03.056, which only covered
+                 this app's history tab) — now fixed there too, with the
+                 identical weekStarRow()/week-star-note treatment.
+                 Nothing here changed.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -958,6 +979,11 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 .section-bar-label{font-family:var(--font-mono);font-size:12px;font-weight:700;min-width:44px;text-align:left;flex-shrink:0;}
 .section-bar-track{flex:1;height:5px;background:var(--paper-edge);border-radius:3px;overflow:hidden;position:relative;}
 .section-bar-fill{position:absolute;top:0;bottom:0;right:0;border-radius:3px;transition:width .3s ease;}
+.week-star-block{margin-top:8px;}
+.week-star-toprow{display:flex;align-items:center;gap:8px;}
+.week-star-row{flex:1;display:flex;flex-wrap:wrap;gap:2px;}
+.week-star-row .star-icon{width:14px;height:14px;}
+.week-star-note{font-size:11px;color:var(--gold-dark);margin-top:6px;padding-top:6px;border-top:1px dashed var(--paper-edge);line-height:1.4;}
 
 .item{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid rgba(51,46,38,.06);}
 .item:last-child{border-bottom:none;}
@@ -1083,7 +1109,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.055</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.057</div>
 
 <script>
 /* ============================================================
@@ -1200,6 +1226,33 @@ function weekKeyFor(dateKey){
   return localDateStr(sunday);
 }
 const WEEKLY_STAR_GOAL = 15;
+const todayDow = dateFromKey(todayKey).getDay();
+// Weekly star nudge — mirrors the kid app's logic exactly (stars are
+// voluntary/above-and-beyond, so no fair daily pace exists; stay quiet
+// Sun–Wed, neutral friendly line Thu–Sat, separate line if already at
+// goal). Shown only under the current/open week's card, not past ones
+// — a closed week has nothing left to nudge about. No leading emoji
+// here (this is the quiet, permanent history version); the kid app's
+// popup version adds its own.
+const WEEKLY_NUDGE_MSGS = {
+  4: 'נותרו עוד שלושה ימים לצבור כוכבים לפרס השבועי 🙂',
+  5: 'סוף השבוע כבר כאן, יש עוד זמן לצבור כוכבים 😉',
+  6: 'שבת היום... יאללה... פוש אחרון לצבור כוכבים 🤩'
+};
+const WEEKLY_ACHIEVED_MSG = 'כבר הגעת ליעד השבועי! אבל מי אמר שאי אפשר לשבור שיא אישי ולהוסיף עוד כוכב? 😉';
+function weeklyStarNoteFor(dowVal, cur, target){
+  if(dowVal < 4) return null;
+  return cur >= target ? WEEKLY_ACHIEVED_MSG : WEEKLY_NUDGE_MSGS[dowVal];
+}
+function weeklyStarNoteHTML(cur){
+  const note = weeklyStarNoteFor(todayDow, cur, WEEKLY_STAR_GOAL);
+  return note ? `<div class="week-star-note">${note}</div>` : '';
+}
+function weekStarRow(cur, max){
+  let out = '';
+  for(let i=1; i<=max; i++) out += starSVG(i<=cur ? 'full' : 'empty');
+  return out;
+}
 // Same convention as the kid app — continuity with the paper/Excel
 // version, not a calendar week number.
 const PRIOR_WEEKS = 20;
@@ -2088,9 +2141,12 @@ function renderHistoryList(content){
         <div class="section-bar-track"><div class="section-bar-fill" style="width:${w.pct}%;background:var(--teal);"></div></div>
         <span class="section-bar-label" style="color:var(--teal-dark);">${w.pct}%</span>
       </div>
-      <div class="section-bar-row">
-        <div class="section-bar-track"><div class="section-bar-fill" style="width:${Math.max(0, Math.min(100, Math.round(w.stars/WEEKLY_STAR_GOAL*100)))}%;background:var(--gold);"></div></div>
-        <span class="section-bar-label" style="color:var(--gold-dark);">⭐ ${w.stars}</span>
+      <div class="week-star-block">
+        <div class="week-star-toprow">
+          <div class="week-star-row">${weekStarRow(w.stars, WEEKLY_STAR_GOAL)}</div>
+          <span class="section-bar-label" style="color:var(--gold-dark);">⭐ ${w.stars}</span>
+        </div>
+        ${w.weekKey === weekKeyFor(todayKey) ? weeklyStarNoteHTML(w.stars) : ''}
       </div>`;
     header.addEventListener('click', ()=>{
       if(expandedHistoryWeeks.has(w.weekKey)) expandedHistoryWeeks.delete(w.weekKey);
