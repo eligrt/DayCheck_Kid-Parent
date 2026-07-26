@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Kid · v1.03.057
+     DayCheck_Kid · v1.03.061
      Kid view — school-notebook visual language, inline action links,
      status-colored segmented progress bar with phase labels,
      collapsible time-block cards, phone-frame layout on desktop,
@@ -997,6 +997,71 @@
                  brown/gold percentage-style track. Applied the exact
                  same fix: weekStarRow() + week-star-note, same as the
                  parent app now has.
+     1.03.058 — week-star-note (the Thu/Fri/Sat nudge under the history
+                 star row) was reading as a faint caption/footnote —
+                 small grey-gold text with a thin top divider, easy to
+                 miss. Changed to a centered gold chip (soft gradient
+                 background, rounded corners, bolder text) so it reads
+                 as an actual nudge rather than fine print. Same change
+                 in the parent app for consistency.
+     1.03.059 — real bug, unrelated to the star-bar work: simpleStatsFor()
+                 (this app's own "verified" history % — see 1.03.011)
+                 only ever checked taskOverrides[id]==='rejected'. It
+                 never handled 'forcedDone' or 'forcedSkip' — the values
+                 the parent app actually writes when marking a blank/
+                 missed item as done, or a leftover as skip (see parent
+                 app's computeDayStats/writeTaskOverride). Concretely: a
+                 day the kid left at 0%, which the parent then went in
+                 and approved to 96%, still showed 0% here — the parent
+                 app read its own live data correctly, but this app's
+                 separate "verified" calculation for the SAME closed day
+                 only ever looked at the kid's original raw taskState,
+                 which the parent's edit never touches (only the
+                 override map does). Rewrote simpleStatsFor() to mirror
+                 computeDayStats()'s rule set exactly: forcedSkip
+                 excluded from denom same as a real skip, forcedDone
+                 counts as done even with no underlying kid mark, and a
+                 real kid skip only excludes from denom when there's no
+                 override on that task at all (matches the parent app's
+                 own denom logic, which previously wasn't mirrored
+                 either).
+     1.03.060 — 1.03.059 fixed this for CLOSED days (history). This does
+                 the same for the still-open "today" doc: added a live
+                 onSnapshot listener on today's own dayOverrides doc
+                 (todayOverridesDocRef, mirrors the existing
+                 firestoreDocRef/weeklyDocRef listeners) into a new
+                 todayOverrides variable, and the live % ring on the day
+                 tab now calls simpleStatsFor(state, dow, todayOverrides)
+                 instead of a third separate raw calculation — so if a
+                 parent edits today's doc mid-day (canEditDay only
+                 requires dayStatus !== 'closed', not that today has
+                 ended), the ring updates in real time to match exactly
+                 what the parent is currently looking at, same as
+                 history already does for past days. Deliberately did
+                 NOT touch `state` itself — that stays exactly what the
+                 kid tapped, untouched by any override, so there's
+                 always a clean record to roll back to if an override
+                 gets reverted. Local (non-Firebase) mode reads
+                 today's overrides once at load, same one-time-read
+                 limitation as state/weeklyStars there already — no live
+                 cross-tab listener exists for local mode at all.
+     1.03.061 — 1.03.060 fixed the aggregate % ring, but individual item
+                 rows still only ever read raw state — a parent-forced
+                 item would count correctly in the %, but the item
+                 itself still showed blank/unchecked. Added
+                 effectiveStatusFor(taskId), a direct port of the parent
+                 app's effectiveStatusOf() (same forcedDone/forcedSkip/
+                 forcedMissed/rejected mapping), and switched every
+                 per-item display to it: buildTaskItemEl's class/active
+                 states, buildBlockRingSVG's segment colors, and the
+                 block header's X/Y counter. `state` itself is still
+                 never written to by this — display-only, same
+                 rollback-safety guarantee as the % fix. Deliberately
+                 left blockResolved (the block-completion celebration
+                 trigger) and the day-complete banner on raw state only
+                 — those are workflow triggers tied to the kid's own
+                 actions, not something a live parent edit should fire
+                 on his behalf.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -1143,7 +1208,7 @@ body{
 .week-star-toprow{display:flex;align-items:center;gap:8px;}
 .week-star-row{flex:1;display:flex;flex-wrap:wrap;gap:2px;}
 .week-star-row .star-icon{width:14px;height:14px;}
-.week-star-note{font-size:11px;color:var(--gold-dark);margin-top:6px;padding-top:6px;border-top:1px dashed var(--paper-edge);line-height:1.4;}
+.week-star-note{font-size:12px;font-weight:600;color:var(--gold-dark);text-align:center;line-height:1.4;margin-top:10px;padding:8px 12px;border-radius:10px;background:linear-gradient(135deg, rgba(209,166,58,.16), rgba(240,215,140,.24));}
 .section-items{border-top:1px solid var(--paper-edge);overflow:hidden;max-height:0;transition:max-height .35s ease-in-out;}
 
 .item{
@@ -1321,7 +1386,7 @@ body{
 <div class="celebration-overlay" id="celebrationOverlay"></div>
 <div class="bonus-overlay" id="bonusOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · v1.03.057 · built by Abba</div>
+<div class="footer" dir="ltr">DayCheck · v1.03.061 · built by Abba</div>
 
 <script>
 /* ============================================================
@@ -1517,6 +1582,14 @@ const appWeekNumber = weeksSinceAppStart();
 
 let state = {}; // taskId -> {status:'done'|'skip'|'missed', ts:ISOstring, late:bool}
 let bonusState = {}; // bonusTaskId -> {earned:true, ts:ISOstring}
+// Parent overrides on TODAY's own doc — separate from `state` on purpose.
+// `state` always stays exactly what the kid himself tapped, never
+// touched by a parent edit — that's the rollback record. `todayOverrides`
+// is layered on top only for what gets DISPLAYED (the live % ring),
+// mirroring how history already treats closed days: same underlying
+// task marks, a correction layered on top, nothing about the kid's own
+// record silently rewritten.
+let todayOverrides = {};
 // Guards against writing before we've actually loaded today's real data.
 // Without this, a tap landing right after the page reloads (e.g. the
 // mobile OS killed the backgrounded tab and it just reopened) could fire
@@ -1542,6 +1615,7 @@ let weeklyPractice = {piano:0, violin:0}; // distinct days marked done this week
 let practiceGoalJustCelebrated = {piano:false, violin:false}; // guards re-firing the celebration while already at/above goal
 let firestoreDocRef = null;
 let weeklyDocRef = null;
+let todayOverridesDocRef = null;
 let usingFirebase = false;
 
 function currentActiveBlockId(){
@@ -1583,11 +1657,11 @@ function buildBlockRingSVG(items){
   let cumulative = 0;
   let segsHtml = '';
   items.forEach(t=>{
-    const s = state[t.id];
-    const color = !s ? 'var(--paper-edge)' :
-      s.status==='done' ? 'var(--done)' :
-      s.status==='missed' ? 'var(--miss)' :
-      s.status==='skip' ? 'var(--skip)' : 'var(--paper-edge)';
+    const effStatus = effectiveStatusFor(t.id);
+    const color = !effStatus ? 'var(--paper-edge)' :
+      effStatus==='done' ? 'var(--done)' :
+      effStatus==='missed' ? 'var(--miss)' :
+      effStatus==='skip' ? 'var(--skip)' : 'var(--paper-edge)';
     const dashOffset = -(cumulative + gap/2);
     segsHtml += `<circle class="block-ring-seg" cx="16" cy="16" r="${r}" style="stroke:${color};stroke-dasharray:${arcLen} ${circumference-arcLen};stroke-dashoffset:${dashOffset}"></circle>`;
     cumulative += segLen;
@@ -1757,6 +1831,15 @@ function starsEarnedToday(){
 // read as done here. Only ever shown for closed days — by the time a
 // day reaches this history view, review is done, so there's no earlier
 // point where showing the verified number would be premature.
+//
+// v1.03.059 fix: this previously only checked taskOverrides[id]===
+// 'rejected' — the negative/deflating override. It never handled
+// 'forcedDone' or 'forcedSkip' (the parent editing a blank/missed item
+// into done, or a leftover into skip), so a day the parent had actually
+// gone in and marked up — e.g. approved a blank Monday to 96% — still
+// showed 0% here, since the kid's own raw taskState never changed, only
+// the override map did. This now mirrors computeDayStats() in the
+// parent app rule-for-rule instead of just its 'rejected' case.
 function simpleStatsFor(taskState, dowForDay, overrides){
   const ov = overrides || {};
   const taskOverrides = ov.taskOverrides || {};
@@ -1766,11 +1849,14 @@ function simpleStatsFor(taskState, dowForDay, overrides){
   let denom = 0, done = 0;
   tasks.forEach(t=>{
     const s = taskState[t.id];
-    if(s && s.status==='skip') return;
+    const o = taskOverrides[t.id];
+    if(o === 'forcedSkip') return; // parent-forced skip, excluded from denom same as a real skip
+    if(!o && s && s.status==='skip') return; // kid's own skip, no override on it
     denom++;
-    const rejected = taskOverrides[t.id] === 'rejected';
+    const rejected = o === 'rejected';
+    const forcedDone = o === 'forcedDone';
     const blockVoided = !!blockVoids[t.block];
-    const countsAsDone = s && s.status==='done' && !rejected && !blockVoided && !dayVoided;
+    const countsAsDone = ((s && s.status==='done') || forcedDone) && !rejected && !blockVoided && !dayVoided;
     if(countsAsDone) done++;
   });
   const pct = denom ? Math.round(done/denom*100) : 0;
@@ -1808,9 +1894,24 @@ function isDayComplete(tasks){
 // identical row markup and identical done/skip/missed interactions
 // everywhere, so practice tasks feel like "just another step", not a
 // visually different mechanism.
+// What a task LOOKS like right now, after any parent override is
+// applied on top of the kid's own mark — same mapping as the parent
+// app's effectiveStatusOf(). Display-only: `state[taskId]` itself is
+// never touched here, so the kid's own original mark stays intact
+// underneath, same as the % calc already does.
+function effectiveStatusFor(taskId){
+  const s = state[taskId];
+  const kidStatus = s ? s.status : '';
+  const ov = (todayOverrides.taskOverrides || {})[taskId];
+  if(ov === 'forcedDone') return 'done';
+  if(ov === 'forcedSkip') return 'skip';
+  if(ov === 'forcedMissed') return 'missed';
+  if(ov === 'rejected') return 'missed';
+  return kidStatus;
+}
 function buildTaskItemEl(t){
   const s = state[t.id];
-  const status = s ? s.status : '';
+  const status = effectiveStatusFor(t.id);
   const div = document.createElement('div');
   div.className = 'item' + (status ? ' '+status : '');
   const subLine = `<div class="item-sub-line">${s ? `<span class="item-time">${formatTime(s.ts)}</span>` : ''}${(s && s.status==='done' && s.late) ? '<span class="item-late">⚠ סומן באיחור</span>' : ''}</div>`;
@@ -1839,13 +1940,16 @@ function render(){
   const content = document.getElementById('content');
   content.innerHTML = '';
 
-  // Practice tasks (piano/violin) are excluded from the completion
-  // percentage — they're tracked separately as a weekly count against
-  // a target, not a daily requirement.
-  const pctTasks = tasks.filter(t => t.block !== 'practice');
-  const denom = pctTasks.filter(t => !(state[t.id] && state[t.id].status==='skip')).length;
-  const done  = pctTasks.filter(t => state[t.id] && state[t.id].status==='done').length;
-  const pct = denom ? Math.round(done/denom*100) : 0;
+  // Same rule set as history (simpleStatsFor) and the parent app
+  // (computeDayStats) — reused directly rather than duplicated a third
+  // time. `state` itself is never touched by an override (that stays the
+  // kid's own honest record, for rollback), but what's DISPLAYED here
+  // reflects any correction the parent has made, live, even on a day
+  // that isn't closed yet — a parent can edit today's doc mid-day
+  // (canEditDay only requires dayStatus !== 'closed'), and the ring
+  // should never show a different number than what the parent is
+  // currently looking at for the same day.
+  const {pct} = simpleStatsFor(state, dow, todayOverrides);
   document.getElementById('progressPct').textContent = pct+'%';
   const ringCircumference = 2 * Math.PI * 16;
   const ringFill = document.getElementById('pctRingFill');
@@ -1867,8 +1971,8 @@ function render(){
   BLOCKS.forEach(block=>{
     const items = tasks.filter(t=>t.block===block.id);
     if(!items.length) return;
-    const blockDenom = items.filter(t => !(state[t.id] && state[t.id].status==='skip')).length;
-    const blockDone  = items.filter(t => state[t.id] && state[t.id].status==='done').length;
+    const blockDenom = items.filter(t => effectiveStatusFor(t.id) !== 'skip').length;
+    const blockDone  = items.filter(t => effectiveStatusFor(t.id) === 'done').length;
     const isOpen = expandedBlocks.has(block.id);
 
     const blockResolved = items.every(t => state[t.id] && state[t.id].status);
@@ -2338,6 +2442,14 @@ function initLocalMode(){
       weeklyStars = parseFloat(savedWeekly) || 0; // legacy plain-number format
     }
   }
+  // Best-effort only — local mode has no live listeners, so unlike the
+  // Firebase path this won't pick up a parent edit made after this load
+  // without a manual refresh. Matches the existing local-mode limitation
+  // for state/weeklyStars above (also read once, not watched).
+  const savedOverrides = localStorage.getItem(overridesLocalKeyFor(dateKey));
+  if(savedOverrides){
+    try{ todayOverrides = JSON.parse(savedOverrides) || {}; }catch(e){ todayOverrides = {}; }
+  }
   dataLoaded = true;
   render();
 }
@@ -2354,6 +2466,9 @@ function initFirebase(){
       weeklyDocRef = db.collection('households').doc(HOUSEHOLD)
         .collection('kids').doc(KID)
         .collection('weeks').doc(weekKey);
+      todayOverridesDocRef = db.collection('households').doc(HOUSEHOLD)
+        .collection('kids').doc(KID)
+        .collection('dayOverrides').doc(dateKey);
       usingFirebase = true;
       firestoreDocRef.onSnapshot(doc=>{
         if(doc.exists){
@@ -2377,6 +2492,15 @@ function initFirebase(){
         weeklyPractice = Object.assign({piano:0, violin:0}, data.practice || {});
         render();
       }, err=>console.error('Weekly listener failed', err));
+      // Live, not a one-time get() — a parent can edit today's doc while
+      // the kid still has the app open (canEditDay in the parent app only
+      // requires dayStatus !== 'closed', not that today has ended), so
+      // this needs to update the ring in real time same as everything
+      // else here, not just the next time the app happens to reload.
+      todayOverridesDocRef.onSnapshot(doc=>{
+        todayOverrides = doc.exists ? doc.data() : {};
+        render();
+      }, err=>console.error('Today overrides listener failed', err));
     }catch(e){
       console.error('Firebase init failed, using local mode', e);
       initLocalMode();

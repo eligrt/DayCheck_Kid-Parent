@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.057
+     DayCheck_Parent · v1.03.061
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -862,6 +862,39 @@
                  this app's history tab) — now fixed there too, with the
                  identical weekStarRow()/week-star-note treatment.
                  Nothing here changed.
+     1.03.058 — week-star-note (the Thu/Fri/Sat nudge under the history
+                 star row) read as a faint caption — changed to a
+                 centered gold chip (soft gradient background, rounded
+                 corners, bolder text) instead of small grey-gold text
+                 with a thin divider. Same change made in the kid app.
+     1.03.059 — no changes in this file. Bumped to stay in sync: fixed a
+                 real bug in the kid app's own simpleStatsFor() — it
+                 never handled the 'forcedDone'/'forcedSkip' override
+                 values this app writes when a parent marks a blank/
+                 missed item as done or a leftover as skip, so a day the
+                 parent had approved (e.g. Monday, 0%→96% here) still
+                 showed 0% in the kid app's own history. This app's own
+                 computeDayStats() already handled all of this correctly
+                 — nothing here changed.
+     1.03.060 — no changes in this file. Bumped to stay in sync: the kid
+                 app's live "today" ring previously ignored overrides
+                 entirely (only its closed-day history used them, fixed
+                 in 1.03.059) — so a mid-day edit made here wouldn't show
+                 up on the kid's own screen until the day closed. Added a
+                 live listener on today's own dayOverrides doc there, so
+                 the kid's ring now matches whatever this app currently
+                 shows, in real time. This app's own live view was
+                 already correct throughout — nothing here changed.
+     1.03.061 — no changes in this file. Bumped to stay in sync: the kid
+                 app's individual item rows still only showed the kid's
+                 raw mark even after 1.03.060 (which only fixed the
+                 aggregate %) — a parent-forced item counted correctly
+                 in the ring but still looked blank in the list. Ported
+                 this app's own effectiveStatusOf() over as
+                 effectiveStatusFor() there, applied to item rows, the
+                 block ring, and the block X/Y counter. This app's own
+                 item display was already correct — nothing here
+                 changed.
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -983,7 +1016,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 .week-star-toprow{display:flex;align-items:center;gap:8px;}
 .week-star-row{flex:1;display:flex;flex-wrap:wrap;gap:2px;}
 .week-star-row .star-icon{width:14px;height:14px;}
-.week-star-note{font-size:11px;color:var(--gold-dark);margin-top:6px;padding-top:6px;border-top:1px dashed var(--paper-edge);line-height:1.4;}
+.week-star-note{font-size:12px;font-weight:600;color:var(--gold-dark);text-align:center;line-height:1.4;margin-top:10px;padding:8px 12px;border-radius:10px;background:linear-gradient(135deg, rgba(209,166,58,.16), rgba(240,215,140,.24));}
 
 .item{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px solid rgba(51,46,38,.06);}
 .item:last-child{border-bottom:none;}
@@ -1109,7 +1142,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.057</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.061</div>
 
 <script>
 /* ============================================================
