@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ═══════════════════════════════════════
-     DayCheck_Parent · v1.03.061
+     DayCheck_Parent · v1.03.062
      Parent view — live today status, task/block/day override,
      review queue for unclosed past days, parent-only school notes.
      Shares the TASKS/BLOCKS/BONUS_TASKS definitions and visual
@@ -895,6 +895,26 @@
                  block ring, and the block X/Y counter. This app's own
                  item display was already correct — nothing here
                  changed.
+     1.03.062 — Fixed the weekly star ring (today-summary card and the
+                 kid app both) showing an inflated, drifting total —
+                 e.g. 7/15 while today showed 1 and history showed ~1.5.
+                 Root cause was shared: the ring read weeklyStars, loaded
+                 straight from the weeks/{weekKey} doc, whose stars field
+                 was written by the kid app's old running-delta
+                 accumulator. That accumulator drifted from the true
+                 total (parent edits, day rollovers, resync races, legacy
+                 data) and nothing ever recomputed it. This app had the
+                 same bug: loadWeeklyStars() trusted that stored field.
+                 Fix here: stars are now DERIVED from each day's stored
+                 bonus object across the full Sun–Sat week of the viewed
+                 date (starsEarnedFor per day — the same source the
+                 history tab sums), so the ring can't drift and stays
+                 correct when scrolling to past weeks. recomputeWeeklyStars()
+                 also re-runs when a viewed day changes live, so a parent
+                 toggling a bonus sees the ring move immediately. The
+                 weekly doc is still read for practice counts only; its
+                 stars field is no longer read. (Kid app got the matching
+                 derive-not-accumulate fix in the same version.)
      ═══════════════════════════════════════ -->
 <html lang="he" dir="rtl">
 <head>
@@ -1142,7 +1162,7 @@ body{background:var(--paper);font-family:var(--font-ui);color:var(--ink);height:
 
 <div class="confirm-overlay" id="confirmOverlay"></div>
 
-<div class="footer" dir="ltr">DayCheck · Parent · v1.03.061</div>
+<div class="footer" dir="ltr">DayCheck · Parent · v1.03.062</div>
 
 <script>
 /* ============================================================
@@ -1474,7 +1494,7 @@ function loadDay(dateKey){
       if(viewingDate===dateKey){
         const changed = JSON.stringify(next) !== JSON.stringify(currentDayData);
         currentDayData = next;
-        if(changed) renderContent();
+        if(changed){ renderContent(); recomputeWeeklyStars(dateKey); }
       } else {
         currentDayData = next;
       }
@@ -1490,35 +1510,68 @@ function loadDay(dateKey){
 }
 
 function weeklyLocalKey(weekKey){ return `weekstars_${HOUSEHOLD}_${KID}_${weekKey}`; }
+// Weekly star total is DERIVED from each day's stored bonus object (the
+// authoritative per-day record, same source the history tab sums), NOT
+// read from the weeks/{weekKey} doc's stars field. That field was written
+// by the kid app's old running-delta accumulator and drifts from reality
+// (it showed 7 while the true week total was ~1.5). We still read the
+// weekly doc for practice counts, but stars are always recomputed here so
+// the ring can't drift. Covers the full Sun–Sat week of the given date,
+// so it stays correct when the parent scrolls to past weeks too.
+function weekDayKeys(weekKey){
+  const keys = [];
+  const sunday = dateFromKey(weekKey);
+  for(let i=0;i<7;i++){ const d = new Date(sunday); d.setDate(sunday.getDate()+i); keys.push(localDateStr(d)); }
+  return keys;
+}
+// Star-only recompute for a week (no practice listener churn). Called on
+// navigation and again whenever a day in the viewed week changes, so a
+// parent toggling a bonus sees the ring move immediately.
+function recomputeWeeklyStars(dateKey){
+  const wk = weekKeyFor(dateKey);
+  const dayKeys = weekDayKeys(wk);
+  if(usingFirebase){
+    const coll = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID);
+    Promise.all(dayKeys.map(dk=>
+      coll.collection('days').doc(dk).get()
+        .then(d=> d.exists ? starsEarnedFor(d.data()) : 0)
+        .catch(()=>0)
+    )).then(vals=>{
+      weeklyStars = vals.reduce((a,b)=>a+b, 0);
+      if(weekKeyFor(viewingDate) === wk) renderContent();
+    }).catch(err=>console.error('Weekly star recompute failed', err));
+  } else {
+    weeklyStars = dayKeys.reduce((sum,dk)=>{
+      const draw = localStorage.getItem(dayLocalKey(dk));
+      if(!draw) return sum;
+      try{ return sum + starsEarnedFor(JSON.parse(draw)); }catch(e){ return sum; }
+    }, 0);
+  }
+}
 function loadWeeklyStars(dateKey){
   const wk = weekKeyFor(dateKey);
   if(usingFirebase){
     if(weeklyUnsub) weeklyUnsub();
     const ref = db.collection('households').doc(HOUSEHOLD).collection('kids').doc(KID).collection('weeks').doc(wk);
+    // Practice counts still come from the weekly doc (live).
     weeklyUnsub = ref.onSnapshot(doc=>{
       const data = doc.exists ? doc.data() : {};
-      weeklyStars = data.stars || 0;
       weeklyPractice = Object.assign({piano:0, violin:0}, data.practice || {});
       if(weekKeyFor(viewingDate) === wk) renderContent();
     });
   } else {
     const raw = localStorage.getItem(weeklyLocalKey(wk));
-    weeklyStars = 0;
     weeklyPractice = {piano:0, violin:0};
     if(raw){
       try{
         const parsed = JSON.parse(raw);
         if(parsed && typeof parsed === 'object'){
-          weeklyStars = parsed.stars || 0;
           weeklyPractice = Object.assign({piano:0, violin:0}, parsed.practice || {});
-        } else {
-          weeklyStars = parseFloat(raw) || 0; // legacy plain-number format
         }
-      }catch(e){
-        weeklyStars = parseFloat(raw) || 0; // legacy plain-number format
-      }
+      }catch(e){ /* legacy plain-number format had no practice data */ }
     }
   }
+  recomputeWeeklyStars(dateKey);
 }
 
 // If a parent edits a task/block/day-void from inside a day that's
